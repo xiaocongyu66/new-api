@@ -16,8 +16,14 @@ import (
 // Changing the catalog seed requires changing this constant with it.
 const legacyRouteSeedWeight = 100
 
-// DropLegacySchedulingColumns retires the pre-route-unit scheduling columns:
-// channels.priority, channels.weight, abilities.priority and abilities.weight.
+// DropLegacySchedulingColumns retires the pre-route-unit scheduling weight
+// columns: channels.weight, abilities.priority and abilities.weight.
+//
+// channels.priority is NOT retired: priority tiering is the active scheduling
+// order again (the Channel struct re-declares it, so AutoMigrate re-adds the
+// column on every deployment), and dropping it here would erase the column a
+// fresh AutoMigrate just created. Only the weight columns stay retired — the
+// weight carrier is channel_model_routes.static_weight.
 //
 // It is exported and called from the bootstrap rather than self-registered
 // through RegisterPostMigration, because its position is a hard ordering
@@ -30,7 +36,10 @@ const legacyRouteSeedWeight = 100
 //   - Reading the legacy column does not need to precede AutoMigrate. AutoMigrate
 //     only adds columns and indexes, it never drops one, so a column the structs
 //     no longer declare survives it untouched and stays readable by raw SQL —
-//     which is how this migration reads it anyway (see columnExists).
+//     which is how this migration reads it anyway (see columnExists). The same
+//     logic in reverse protects channels.priority: a pre-retirement deployment
+//     that still carries the column with tuned values keeps both, because the
+//     struct declares it again and AutoMigrate leaves existing columns alone.
 //   - The carry-over positively REQUIRES the later slot. Its target,
 //     channel_model_routes, is created by AutoMigrate and populated by the route
 //     seed. Running earlier finds no rows to carry onto and silently drops the
@@ -47,7 +56,6 @@ func DropLegacySchedulingColumns() error {
 		table  string
 		column string
 	}{
-		{"channels", "priority"},
 		{"channels", "weight"},
 		{"abilities", "priority"},
 		{"abilities", "weight"},

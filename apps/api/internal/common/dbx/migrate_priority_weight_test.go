@@ -63,7 +63,9 @@ func seedLegacyAbilityColumns(t *testing.T, rows map[int]int) {
 
 // seedLegacyWeightColumn re-creates the pre-cleanup shape: the current channels
 // table no longer carries a weight column, so an upgrading instance is simulated
-// by adding it back and writing values straight through SQL.
+// by adding it back and writing values straight through SQL. channels.priority
+// is deliberately absent: the struct declares it again, so a real deployment's
+// AutoMigrate owns that column and the migration must never touch it.
 func seedLegacyWeightColumn(t *testing.T, weights map[int]int) {
 	t.Helper()
 	require.NoError(t, DB.Exec("ALTER TABLE channels ADD COLUMN weight integer DEFAULT 0").Error)

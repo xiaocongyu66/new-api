@@ -25,7 +25,8 @@ func withRouteDB(t *testing.T) func() {
 
 // makeSingleKeyChannel builds a single-key channel (IsMultiKey=false). Channel
 // weight is gone: route expansion seeds every row at defaultRouteStaticWeight and
-// scheduling reads that, so a channel carries no weight of its own.
+// scheduling reads that, so a channel carries no weight of its own — its
+// scheduling tier is priority.
 func makeSingleKeyChannel(id int, models, group string, modelMapping *string) *Channel {
 	ch := &Channel{
 		Id:           id,

@@ -13,9 +13,11 @@ import (
 )
 
 // withRetiredColumnDB installs a database migrated from the current structs,
-// which no longer declare channels.priority or channels.weight. That is exactly
-// the schema a migrated deployment runs: DropLegacySchedulingColumns removes both
-// columns, so any query still ordering by one fails with "no such column".
+// which no longer declare channels.weight. That is exactly the schema a migrated
+// deployment runs: DropLegacySchedulingColumns removes the legacy weight columns
+// (channels.weight plus the two abilities columns), so any query still ordering
+// by one fails with "no such column". channels.priority is declared again by the
+// struct, so AutoMigrate owns it here just as it does in production.
 func withRetiredColumnDB(t *testing.T) *gorm.DB {
 	t.Helper()
 

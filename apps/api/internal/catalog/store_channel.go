@@ -28,6 +28,10 @@ type Channel struct {
 	OpenAIOrganization *string `json:"openai_organization"`
 	TestModel          *string `json:"test_model"`
 	Status             int     `json:"status" gorm:"default:1"`
+	// Priority orders scheduling: route units of the highest-priority serving
+	// channel are tried first, and static weight splits traffic inside a tier.
+	// NULL reads as 0 so the zero value is the neutral tier.
+	Priority           *int64  `json:"priority"`
 	Name               string  `json:"name" gorm:"index"`
 	CreatedTime        int64   `json:"created_time" gorm:"bigint"`
 	TestTime           int64   `json:"test_time" gorm:"bigint"`
@@ -532,6 +536,15 @@ func BatchDeleteChannels(ids []int) (int64, error) {
 		return 0, err
 	}
 	return deletedCount, nil
+}
+
+// GetPriority is the channel's scheduling tier: higher tiers are tried first.
+// NULL reads as 0, the neutral tier.
+func (channel *Channel) GetPriority() int64 {
+	if channel.Priority == nil {
+		return 0
+	}
+	return *channel.Priority
 }
 
 func (channel *Channel) GetBaseURL() string {

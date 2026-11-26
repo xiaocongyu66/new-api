@@ -388,6 +388,9 @@ type RouteUnitView struct {
 	Enabled          bool    `json:"enabled"`
 	ExpectedShare    float64 `json:"expected_share"`
 	HealthScore      float64 `json:"health_score"`
+	// ChannelPriority is the serving channel's scheduling tier: higher tiers
+	// are tried first, and the static weight splits traffic inside a tier.
+	ChannelPriority int64 `json:"channel_priority"`
 
 	// Runtime EWMA observation, read straight from the in-memory store. These are
 	// read-only diagnostics: they make it possible to confirm that the route unit
@@ -482,6 +485,9 @@ func GetRouteUnitViewsByAlias(alias string) ([]RouteUnitView, error) {
 			HealthScore:      UnitHealthScore(RouteKey{ChannelId: r.ChannelId, KeyIndex: r.KeyIndex, Model: r.PublicModelAlias}, ChannelHealthNow()),
 			EwmaQuality:      1.0,
 		}
+		if ok {
+			view.ChannelPriority = ch.GetPriority()
+		}
 		// GetHandle deliberately does not create state: listing route units must
 		// not materialise entries for routes that have never served a request.
 		if h := routestats.GetHandle(routestats.RouteKey{
@@ -523,6 +529,7 @@ func GetRouteUnitViewsByAlias(alias string) ([]RouteUnitView, error) {
 				keyIndex:      v.KeyIndex,
 				upstreamModel: v.UpstreamModel,
 				staticWeight:  v.StaticWeight,
+				priority:      v.ChannelPriority,
 			})
 			byRouteID[routestats.RouteID{
 				ChannelID:     v.ChannelId,
