@@ -225,6 +225,8 @@ export const channelFormSchema = z
       ),
     test_model: z.string().optional(),
     auto_ban: z.number().optional(),
+    // Scheduling tier: higher tiers are tried first. 0 = the neutral tier.
+    priority: z.number().int(),
     status: z.number(),
     status_code_mapping: z
       .string()
@@ -431,6 +433,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   model_mapping: '',
   test_model: '',
   auto_ban: 0,
+  priority: 0,
   status: CHANNEL_STATUS.ENABLED,
   status_code_mapping: '',
   tag: '',
@@ -597,6 +600,7 @@ export function transformChannelToFormDefaults(
     model_mapping: channel.model_mapping || '',
     test_model: channel.test_model || '',
     auto_ban: channel.auto_ban ?? 0,
+    priority: channel.priority ?? 0,
     status: channel.status,
     status_code_mapping: channel.status_code_mapping || '',
     tag: channel.tag || '',
@@ -825,6 +829,7 @@ export function transformFormDataToCreatePayload(formData: ChannelFormValues): {
     model_mapping: formData.model_mapping || null,
     test_model: formData.test_model || null,
     auto_ban: formData.auto_ban ?? 0,
+    priority: formData.priority ?? 0,
     status: formData.status,
     status_code_mapping: formData.status_code_mapping || null,
     tag: formData.tag || null,
@@ -871,6 +876,7 @@ export function transformFormDataToUpdatePayload(
     model_mapping: formData.model_mapping || null,
     test_model: formData.test_model || null,
     auto_ban: formData.auto_ban ?? 0,
+    priority: formData.priority ?? 0,
     status_code_mapping: formData.status_code_mapping || null,
     tag: formData.tag || null,
     remark: formData.remark || '',

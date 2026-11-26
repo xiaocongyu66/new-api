@@ -333,6 +333,9 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
         channelId: number;
         name: string;
         status: number;
+        // Priority is a channel-level scheduling tier; every route of the
+        // channel carries the same value.
+        priority: number;
         units: RouteUnitView[];
       }
     >();
@@ -343,6 +346,7 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
           channelId: unit.channel_id,
           name: unit.channel_name,
           status: unit.channel_status,
+          priority: unit.channel_priority,
           units: [],
         };
         byChannel.set(unit.channel_id, group);
@@ -720,7 +724,11 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
         <TableRow>
           <TableHead className="w-[40px]">#</TableHead>
           <TableHead>{t("Scheduling Model")}</TableHead>
-          <TableHead className="w-[110px]">{t("Weight")}</TableHead>
+          <TableHead className="w-[110px]" title={t(
+            "Weight splits traffic among channels of the same priority; higher priorities are tried first.",
+          )}>
+            {t("Weight")}
+          </TableHead>
           <TableHead className="w-[90px]">{t("Enabled")}</TableHead>
           <TableHead className="w-[130px]">
             {t("Share (target/actual)")}
@@ -1126,6 +1134,9 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
                     >
                       {channelStatusLabel(group.status)}
                     </span>
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      P{group.priority}
+                    </Badge>
                     <Badge variant="outline">
                       {t("Routes")}: {summary.enabled}/{summary.total}
                     </Badge>
