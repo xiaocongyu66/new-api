@@ -76,7 +76,7 @@ func GetModelRouting(c contract.Context) {
 			WeightOverride:   override.Weight != nil,
 		})
 	}
-	common.ApiSuccess(c, common.H{"data": resp})
+	common.ApiSuccess(c, resp)
 }
 
 // UpdateModelRouting saves one (channel, model) override and re-syncs the
@@ -99,7 +99,16 @@ func UpdateModelRouting(c contract.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	if err := channelpkg.SyncChannelModelRoutes(req.ChannelId); err != nil {
+	// Write the effective weight through to the route units: the selector reads
+	// static_weight, so an override must reach every key of this model.
+	ch, err := channelpkg.GetChannelById(req.ChannelId, true)
+	if err != nil || ch == nil {
+		common.ApiErrorMsg(c, "channel not found")
+		return
+	}
+	override := channelpkg.ChannelModelRouting{ChannelId: req.ChannelId, Model: req.Model, Priority: req.Priority, Weight: req.Weight}
+	_, effectiveWeight := channelpkg.EffectiveModelRouting(ch, &override, channelpkg.DefaultRouteStaticWeight)
+	if err := channelpkg.SyncModelRoutingWeights(req.ChannelId, req.Model, effectiveWeight); err != nil {
 		common.ApiError(c, err)
 		return
 	}
@@ -123,7 +132,13 @@ func DeleteModelRouting(c contract.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	if err := channelpkg.SyncChannelModelRoutes(channelID); err != nil {
+	ch, err := channelpkg.GetChannelById(channelID, true)
+	if err != nil || ch == nil {
+		common.ApiErrorMsg(c, "channel not found")
+		return
+	}
+	_, inherited := channelpkg.EffectiveModelRouting(ch, nil, channelpkg.DefaultRouteStaticWeight)
+	if err := channelpkg.SyncModelRoutingWeights(channelID, model, inherited); err != nil {
 		common.ApiError(c, err)
 		return
 	}

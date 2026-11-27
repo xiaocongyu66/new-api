@@ -102,28 +102,36 @@ export function ChannelRoutingFooter({
   const weight = routing?.weight ?? 0
 
   return (
-    <div className='mt-auto border-t px-3 py-1.5'>
-      {/* Used / Remaining + Priority / Weight in one four-column row */}
-      <div className='grid grid-cols-4 items-center divide-x text-[10px]'>
-        {balanceCell}
-        <label className='flex min-w-0 items-center gap-1 pl-2'>
-          <span className='text-muted-foreground shrink-0'>{t('Priority')}</span>
+    <div
+      className='mt-auto border-t px-3 py-1.5' 
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      {/* Used / Remaining + Priority / Weight in one compact four-column row.
+          Balance is rendered by the caller's own cell in the first two columns;
+          the long labels there are suppressed at this width via CSS. */}
+      <div className='routing-footer-row grid grid-cols-4 items-center divide-x text-[10px]'>
+        <div className='balance-cell-compact col-span-2 min-w-0'>
+          {balanceCell}
+        </div>
+        <label className='flex min-w-0 items-center gap-0.5 pl-1' title={t('Priority')}>
+          <span className='text-muted-foreground shrink-0'>P:</span>
           <NumericSpinnerInput
             value={priority}
             onChange={(v) => void saveChannel('priority', v)}
             min={0}
             disabled={busy || !routing}
-            className='w-10'
+            className='w-full min-w-0'
           />
         </label>
-        <label className='flex min-w-0 items-center gap-1 pl-2'>
-          <span className='text-muted-foreground shrink-0'>{t('Weight')}</span>
+        <label className='flex min-w-0 items-center gap-0.5 pl-1' title={t('Weight')}>
+          <span className='text-muted-foreground shrink-0'>W:</span>
           <NumericSpinnerInput
             value={weight}
             onChange={(v) => void saveChannel('weight', v)}
             min={0}
             disabled={busy || !routing}
-            className='w-10'
+            className='w-full min-w-0'
           />
         </label>
       </div>
@@ -133,8 +141,12 @@ export function ChannelRoutingFooter({
         <>
           <button
             type='button'
-            className='text-muted-foreground mt-1 text-[10px] underline-offset-2 hover:underline'
-            onClick={() => setExpanded((v) => !v)}
+            className='relative z-10 text-muted-foreground mt-1 text-[10px] underline-offset-2 hover:underline'
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              setExpanded((v) => !v)
+            }}
           >
             {expanded ? t('Hide model routing') : t('Model routing overrides')}
           </button>

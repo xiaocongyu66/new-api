@@ -70,3 +70,12 @@ func EffectiveModelRouting(channel *Channel, override *ChannelModelRouting, defa
 	}
 	return priority, weight
 }
+
+// SyncModelRoutingWeights writes a model's effective weight onto all of its
+// route units for a channel. Called after an override is saved so the selector
+// (which reads static_weight) sees the new value immediately.
+func SyncModelRoutingWeights(channelID int, model string, weight int) error {
+	return dbx.DB.Model(&ChannelModelRoute{}).
+		Where("channel_id = ? AND public_model_alias = ?", channelID, model).
+		Update("static_weight", weight).Error
+}
