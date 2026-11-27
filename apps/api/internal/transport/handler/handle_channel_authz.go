@@ -129,9 +129,11 @@ var channelNonSensitiveFields = map[string]struct{}{
 	"model_mapping":       {},
 	"status_code_mapping": {},
 	"auto_ban":            {},
-	"other_info":          {},
-	"tag":                 {},
-	"remark":              {},
-	"channel_info":        {},
-	"multi_key_mode":      {},
+	// Scheduling tier: a plain routing preference, not security-relevant.
+	"priority":       {},
+	"other_info":     {},
+	"tag":            {},
+	"remark":         {},
+	"channel_info":   {},
+	"multi_key_mode": {},
 }

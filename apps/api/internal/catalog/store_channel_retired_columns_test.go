@@ -45,14 +45,14 @@ func withRetiredColumnDB(t *testing.T) *gorm.DB {
 
 // TestSearchTagsOnSchemaWithoutLegacyColumns is the regression gate for the tag
 // mode admin channel list. SearchTags used to default its subquery order to
-// "priority desc"; that column is dropped by the migration, so on every migrated
-// database the endpoint failed outright. The order is now the one the rest of the
-// admin list already uses, so there is nothing left to order by that can vanish.
+// "priority desc"; the weight columns are dropped by the migration, so on every
+// migrated database the endpoint failed outright. The order is now the one the
+// rest of the admin list already uses, so there is nothing left to order by
+// that can vanish. channels.priority is a live scheduling column again (the
+// struct declares it), so only channels.weight stays retired.
 func TestSearchTagsOnSchemaWithoutLegacyColumns(t *testing.T) {
 	db := withRetiredColumnDB(t)
 
-	require.False(t, db.Migrator().HasColumn(&Channel{}, "priority"),
-		"the fixture must reproduce the migrated schema: priority is retired")
 	require.False(t, db.Migrator().HasColumn(&Channel{}, "weight"),
 		"the fixture must reproduce the migrated schema: weight is retired")
 

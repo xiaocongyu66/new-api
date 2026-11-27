@@ -90,14 +90,15 @@ func TestChannelCooldownExpiryReentersSlowStartAndDecaysStreak(t *testing.T) {
 	assert.False(t, snap.RampPending, "an armed cooldown has not re-entered slow start yet")
 
 	// The next outcome lands after the window expired: expiry is settled on
-	// that write, re-arming the slow-start ramp and decaying the streak.
+	// that write, decaying the streak. The success itself clears the ramp
+	// flag again (it is real served traffic, not the post-expiry idle view).
 	now = now.Add(31 * time.Second)
 	mgr.RecordChannelOutcome(channelID, OutcomeSuccess)
 
 	snap, ok = mgr.SnapshotCooldownStateForTest(channelID)
 	require.True(t, ok)
 	assert.Zero(t, snap.CooldownStreak, "a clean recovered outcome decays the cooldown streak")
-	assert.True(t, snap.RampPending)
+	assert.False(t, snap.RampPending)
 }
 
 // TestChannelCooldownSelectionSkipsEjectedTierInMemoryAndDB covers both halves of
