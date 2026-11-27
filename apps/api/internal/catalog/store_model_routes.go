@@ -20,6 +20,10 @@ import (
 // is the only place that channel's intent was recorded.
 const defaultRouteStaticWeight = 100
 
+// DefaultRouteStaticWeight is the seed weight for route units that inherit
+// the channel default. Exported for the admin API.
+const DefaultRouteStaticWeight = defaultRouteStaticWeight
+
 // ChannelModelRoute represents a static weight row for a route unit under a public model alias.
 //
 // The row is deliberately NOT scoped by user group. A group only decides which
@@ -127,10 +131,30 @@ func ExpandChannelModelRoutes(channel *Channel) []ChannelModelRoute {
 	// dedupes the same way.
 	seen := make(map[routeUnitKey]struct{})
 	routes := make([]ChannelModelRoute, 0, len(models)*len(keyIndices))
+	// Channel weight is the default for every route unit; a model-level override
+	// wins where one exists. A nil/zero channel weight keeps the seed default.
+	defaultWeight := defaultRouteStaticWeight
+	if channel.Weight != nil && *channel.Weight > 0 {
+		defaultWeight = *channel.Weight
+	}
+	overrides := make(map[string]int)
+	if rows, err := GetModelRoutingOverrides(channel.Id); err == nil {
+		for _, row := range rows {
+			if row.Weight != nil {
+				overrides[row.Model] = *row.Weight
+			}
+		}
+	} else {
+		common.SysError("failed to load model routing overrides: " + err.Error())
+	}
 	for _, model := range models {
 		model = strings.TrimSpace(model)
 		if model == "" {
 			continue
+		}
+		routeWeight := defaultWeight
+		if w, ok := overrides[model]; ok {
+			routeWeight = w
 		}
 		upstream := model
 		if mapping != nil {
@@ -154,7 +178,7 @@ func ExpandChannelModelRoutes(channel *Channel) []ChannelModelRoute {
 				ChannelId:        channel.Id,
 				KeyIndex:         keyIndex,
 				UpstreamModel:    upstream,
-				StaticWeight:     defaultRouteStaticWeight,
+				StaticWeight:     routeWeight,
 				Enabled:          true,
 			})
 		}
@@ -251,6 +275,16 @@ func SyncChannelModelRoutesWithTx(tx *gorm.DB, channelID int) error {
 		return err
 	}
 	return nil
+}
+
+// SyncChannelModelRoutes re-expands one channel's route units inside the shared
+// gateway-routing transaction, preserving existing per-unit weights for rows
+// that already exist.
+func SyncChannelModelRoutes(channelID int) error {
+	_, err := MutateGatewayRouting(func(tx *gorm.DB) error {
+		return SyncChannelModelRoutesWithTx(tx, channelID)
+	})
+	return err
 }
 
 // deriveRouteEnabledFromAbilities sets channel_model_routes.enabled to match

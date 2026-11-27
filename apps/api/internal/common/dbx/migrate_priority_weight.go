@@ -16,8 +16,9 @@ import (
 // Changing the catalog seed requires changing this constant with it.
 const legacyRouteSeedWeight = 100
 
-// DropLegacySchedulingColumns retires the pre-route-unit scheduling weight
-// columns: channels.weight, abilities.priority and abilities.weight.
+// DropLegacySchedulingColumns retires the pre-route-unit scheduling columns:
+// abilities.priority and abilities.weight. channels.weight is a live channel
+// default again (the struct declares it), so it must survive this migration;
 //
 // channels.priority is NOT retired: priority tiering is the active scheduling
 // order again (the Channel struct re-declares it, so AutoMigrate re-adds the
@@ -56,7 +57,6 @@ func DropLegacySchedulingColumns() error {
 		table  string
 		column string
 	}{
-		{"channels", "weight"},
 		{"abilities", "priority"},
 		{"abilities", "weight"},
 	} {

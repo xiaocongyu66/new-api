@@ -31,7 +31,10 @@ type Channel struct {
 	// Priority orders scheduling: route units of the highest-priority serving
 	// channel are tried first, and static weight splits traffic inside a tier.
 	// NULL reads as 0 so the zero value is the neutral tier.
-	Priority           *int64  `json:"priority"`
+	Priority *int64 `json:"priority"`
+	// Weight is the channel-level default for its models. A model-level row in
+	// channel_model_routing overrides it; route units inherit it at expansion.
+	Weight             *int    `json:"weight"`
 	Name               string  `json:"name" gorm:"index"`
 	CreatedTime        int64   `json:"created_time" gorm:"bigint"`
 	TestTime           int64   `json:"test_time" gorm:"bigint"`

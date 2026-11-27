@@ -154,7 +154,6 @@ func TestMigrateCarriesTunedChannelWeightOntoRoutes(t *testing.T) {
 
 	// Re-add the retired columns and their indexes: the structs no longer declare
 	// them, so an upgrading instance is simulated through raw DDL.
-	require.NoError(t, seed.Exec("ALTER TABLE channels ADD COLUMN weight integer DEFAULT 0").Error)
 	require.NoError(t, seed.Exec("ALTER TABLE abilities ADD COLUMN weight integer DEFAULT 0").Error)
 	require.NoError(t, seed.Exec("ALTER TABLE abilities ADD COLUMN priority integer DEFAULT 0").Error)
 	require.NoError(t, seed.Exec("CREATE INDEX idx_abilities_weight ON abilities(weight)").Error)
@@ -174,7 +173,8 @@ func TestMigrateCarriesTunedChannelWeightOntoRoutes(t *testing.T) {
 	require.NoError(t, dbinfra.InitDB())
 
 	// The legacy columns and their indexes are gone.
-	assert.False(t, columnExists(t, dbx.DB, "channels", "weight"))
+	assert.True(t, columnExists(t, dbx.DB, "channels", "weight"),
+		"channels.weight is a live channel default and must survive the migration")
 	assert.True(t, columnExists(t, dbx.DB, "channels", "priority"),
 		"channels.priority is a live scheduling column again and must survive the migration")
 	assert.False(t, columnExists(t, dbx.DB, "abilities", "weight"))

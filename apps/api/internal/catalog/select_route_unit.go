@@ -113,6 +113,7 @@ func buildGroupAliasRoutesFromDB() {
 		common.SysError("failed to load channel_model_routes: " + err.Error())
 		return
 	}
+	modelOverrides := modelPriorityOverridesFromDB()
 	for _, r := range routes {
 		alias2routes[r.PublicModelAlias] = append(
 			alias2routes[r.PublicModelAlias],
@@ -122,10 +123,48 @@ func buildGroupAliasRoutesFromDB() {
 				keyIndex:      r.KeyIndex,
 				upstreamModel: r.UpstreamModel,
 				staticWeight:  r.StaticWeight,
-				priority:      channelPriorityFromSnapshot(r.ChannelId),
+				priority:      resolveRoutePriority(r.ChannelId, r.PublicModelAlias, r.UpstreamModel, channelPriorityFromSnapshot(r.ChannelId), modelOverrides),
 			},
 		)
 	}
+}
+
+// modelPriorityOverridesFromDB loads all (channel, model) priority overrides.
+// Keyed by channel id + both the public alias and the upstream model so a
+// mapped model (alias -> upstream) is covered whichever spelling the caller has.
+func modelPriorityOverridesFromDB() map[modelPriorityKey]int64 {
+	out := make(map[modelPriorityKey]int64)
+	var rows []ChannelModelRouting
+	if err := dbx.DB.Where("priority IS NOT NULL").Find(&rows).Error; err != nil {
+		common.SysError("failed to load model priority overrides: " + err.Error())
+		return out
+	}
+	for _, r := range rows {
+		if r.Priority != nil {
+			out[modelPriorityKey{channelId: r.ChannelId, model: r.Model}] = *r.Priority
+		}
+	}
+	return out
+}
+
+type modelPriorityKey struct {
+	channelId int
+	model     string
+}
+
+// resolveRoutePriority applies a (channel, model) override over the channel
+// default. Nil override = inherit; the upstream model spelling is checked too
+// so a model_mapping alias still picks up its override.
+func resolveRoutePriority(channelID int, alias, upstream string, channelDefault int64, overrides map[modelPriorityKey]int64) int64 {
+	if p, ok := overrides[modelPriorityKey{channelId: channelID, model: alias}]; ok {
+		return p
+	}
+	if upstream != "" && upstream != alias {
+		if p, ok := overrides[modelPriorityKey{channelId: channelID, model: upstream}]; ok {
+			return p
+		}
+	}
+	return channelDefault
 }
 
 // channelPriorityFromSnapshot reads one channel's scheduling tier from the
@@ -210,6 +249,7 @@ func getCandidatesFromDB(group, alias string) []routeCandidate {
 		channelIds = append(channelIds, r.ChannelId)
 	}
 	priorities := channelPrioritiesFromDB(channelIds)
+	modelOverrides := modelPriorityOverridesFromDB()
 	candidates := make([]routeCandidate, 0, len(routes))
 	for _, r := range routes {
 		candidates = append(candidates, routeCandidate{
@@ -218,7 +258,7 @@ func getCandidatesFromDB(group, alias string) []routeCandidate {
 			keyIndex:      r.KeyIndex,
 			upstreamModel: r.UpstreamModel,
 			staticWeight:  r.StaticWeight,
-			priority:      priorities[r.ChannelId],
+			priority:      resolveRoutePriority(r.ChannelId, r.PublicModelAlias, r.UpstreamModel, priorities[r.ChannelId], modelOverrides),
 		})
 	}
 	return filterCandidatesByGroup(candidates, group, alias)
@@ -622,6 +662,7 @@ func selectRouteUnitWithPolicy(group string, alias string, requestPath string, r
 					memberIds = append(memberIds, cr.ChannelId)
 				}
 				priorities := channelPrioritiesFor(memberIds)
+				modelOverrides := modelPriorityOverridesFromDB()
 				for _, cr := range matching {
 					if _, ok := allowed[cr.ChannelId]; !ok {
 						continue
@@ -632,7 +673,7 @@ func selectRouteUnitWithPolicy(group string, alias string, requestPath string, r
 						keyIndex:      cr.KeyIndex,
 						upstreamModel: cr.UpstreamModel,
 						staticWeight:  cr.StaticWeight,
-						priority:      priorities[cr.ChannelId],
+						priority:      resolveRoutePriority(cr.ChannelId, alias, cr.UpstreamModel, priorities[cr.ChannelId], modelOverrides),
 					})
 				}
 			}

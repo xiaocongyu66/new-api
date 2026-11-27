@@ -48,13 +48,13 @@ func withRetiredColumnDB(t *testing.T) *gorm.DB {
 // "priority desc"; the weight columns are dropped by the migration, so on every
 // migrated database the endpoint failed outright. The order is now the one the
 // rest of the admin list already uses, so there is nothing left to order by
-// that can vanish. channels.priority is a live scheduling column again (the
-// struct declares it), so only channels.weight stays retired.
+// that can vanish. channels.priority and channels.weight are live scheduling
+// columns again (the struct declares them); abilities.* stays retired.
 func TestSearchTagsOnSchemaWithoutLegacyColumns(t *testing.T) {
 	db := withRetiredColumnDB(t)
 
-	require.False(t, db.Migrator().HasColumn(&Channel{}, "weight"),
-		"the fixture must reproduce the migrated schema: weight is retired")
+	require.True(t, db.Migrator().HasColumn(&Channel{}, "weight"),
+		"channels.weight is a live channel-level default again")
 
 	tagA, tagB := "team-a", "team-b"
 	require.NoError(t, db.Create(&Channel{

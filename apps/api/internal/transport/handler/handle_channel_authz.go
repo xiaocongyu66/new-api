@@ -130,7 +130,9 @@ var channelNonSensitiveFields = map[string]struct{}{
 	"status_code_mapping": {},
 	"auto_ban":            {},
 	// Scheduling tier: a plain routing preference, not security-relevant.
-	"priority":       {},
+	"priority": {},
+	// Channel-level model default, routing axis like priority.
+	"weight":         {},
 	"other_info":     {},
 	"tag":            {},
 	"remark":         {},
