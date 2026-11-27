@@ -32,6 +32,7 @@ interface NumericSpinnerInputProps {
   disabled?: boolean
   className?: string
   label?: string
+  variant?: 'spinner' | 'plain'
 }
 
 export function NumericSpinnerInput({
@@ -44,6 +45,7 @@ export function NumericSpinnerInput({
   disabled = false,
   className,
   label,
+  variant = 'spinner',
 }: NumericSpinnerInputProps) {
   const [localValue, setLocalValue] = useState(String(value ?? 0))
   const [editing, setEditing] = useState(false)
@@ -134,6 +136,31 @@ export function NumericSpinnerInput({
 
   const atMin = min !== undefined && Number(localValue) <= min
   const atMax = max !== undefined && Number(localValue) >= max
+
+  if (variant === 'plain') {
+    return (
+      <input
+        type='text'
+        inputMode='numeric'
+        value={localValue}
+        disabled={disabled}
+        onChange={(e) => {
+          const raw = e.target.value
+          if (raw === '' || raw === '-') { setLocalValue(raw); return }
+          if (!/^-?\d+$/.test(raw)) return
+          setLocalValue(raw)
+        }}
+        onFocus={handleStartEdit}
+        onBlur={commitValue}
+        onKeyDown={handleKeyDown}
+        className={cn(
+          'border-input bg-background h-7 w-full rounded-md border px-2 text-center font-mono text-xs tabular-nums outline-none',
+          'focus:ring-primary/30 focus:border-primary focus:ring-1',
+          disabled && 'cursor-default opacity-50'
+        )}
+      />
+    )
+  }
 
   return (
     <div className={cn('inline-flex items-center', className)}>

@@ -100,11 +100,11 @@ export function ModelRoutingDialog({
       <div className='grid grid-cols-2 gap-3 py-2'>
         <label className='flex items-center gap-2'>
           <span className='text-muted-foreground text-xs'>{t('Priority')}</span>
-          <NumericSpinnerInput value={priority} onChange={setPriority} min={0} className='w-full' />
+          <NumericSpinnerInput variant='plain' value={priority} onChange={setPriority} min={0} className='w-full' />
         </label>
         <label className='flex items-center gap-2'>
           <span className='text-muted-foreground text-xs'>{t('Weight')}</span>
-          <NumericSpinnerInput value={weight} onChange={setWeight} min={0} className='w-full' />
+          <NumericSpinnerInput variant='plain' value={weight} onChange={setWeight} min={0} className='w-full' />
         </label>
       </div>
     </Dialog>

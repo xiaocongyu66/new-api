@@ -170,6 +170,13 @@ function ChannelCardComponent({
                 : 'text-destructive',
         },
         {
+          label: t('Used'),
+          value: sensitiveVisible
+            ? formatQuotaWithCurrency(channel.used_quota_display ?? 0, { compact: true, locale })
+            : SENSITIVE_MASK,
+          tone: undefined,
+        },
+        {
           label: t('Avg duration'),
           value:
             requestStat.avg_duration_ms > 0
@@ -178,22 +185,15 @@ function ChannelCardComponent({
           tone: undefined,
         },
         {
-          label: t('Used:'),
-          value: sensitiveVisible
-            ? formatQuotaWithCurrency(channel.used_quota_display ?? 0, { compact: true, locale })
-            : SENSITIVE_MASK,
+          label: t('Tokens'),
+          value: compactFormat.format(requestStat.tokens),
           tone: undefined,
         },
         {
-          label: t('Remaining:'),
+          label: t('Remaining'),
           value: sensitiveVisible
             ? formatCurrencyFromUSD(channel.balance ?? 0, { compact: true, locale })
             : SENSITIVE_MASK,
-          tone: undefined,
-        },
-        {
-          label: t('Tokens'),
-          value: compactFormat.format(requestStat.tokens),
           tone: undefined,
         },
       ]
@@ -318,9 +318,9 @@ function ChannelCardComponent({
                 key={cell.label}
                 className={cn(
                   'min-w-0 px-2 py-1.5',
-                  cell.label === t('Remaining:') && 'cursor-pointer hover:bg-muted/50'
+                  cell.label === t('Remaining') && 'cursor-pointer hover:bg-muted/50'
                 )}
-                title={cell.label === t('Remaining:') ? t('Click to update balance') : undefined}
+                title={cell.label === t('Remaining') ? t('Click to update balance') : undefined}
                 onClick={async (event) => {
                   if (cell.label !== t('Remaining:')) return
                   event.stopPropagation()
