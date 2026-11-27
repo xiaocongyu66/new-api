@@ -255,7 +255,7 @@ const BalanceCell = memo(function BalanceCell({
         >
           {layout === 'card' && (
             <span className='text-muted-foreground shrink-0 text-[10px]'>
-              {t(layout === 'card' ? 'U:' : 'Used:')}
+              {t('Used:')}
             </span>
           )}
           <Tooltip>
@@ -284,7 +284,7 @@ const BalanceCell = memo(function BalanceCell({
         >
           {layout === 'card' && (
             <span className='text-muted-foreground shrink-0 text-[10px]'>
-              {t(layout === 'card' ? 'R:' : 'Remaining:')}
+              {t('Remaining:')}
             </span>
           )}
           <Tooltip>

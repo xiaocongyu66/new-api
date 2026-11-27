@@ -19,10 +19,13 @@ For commercial licensing, please contact support@quantumnous.com
 import { flexRender, type Row } from '@tanstack/react-table'
 import { memo, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge } from '@/components/status-badge'
 import { toIntlLocale } from '@/i18n/languages'
+import { formatCurrencyFromUSD, formatQuotaWithCurrency } from '@/lib/currency'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
@@ -37,6 +40,7 @@ import {
   isTagAggregateRow,
   parseGroupsList,
   parseModelsList,
+  handleUpdateChannelBalance,
   type RouteHealthSummary,
 } from '../lib'
 import type { Channel } from '../types'
@@ -65,6 +69,7 @@ function ChannelCardComponent({
   routeHealth?: RouteHealthSummary
 }) {
   const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
   const { sensitiveVisible, setCurrentRow, setOpen } = useChannels()
   const channel = row.original
   const isTagRow = isTagAggregateRow(channel)
@@ -173,6 +178,20 @@ function ChannelCardComponent({
         {
           label: t('Tokens'),
           value: compactFormat.format(requestStat.tokens),
+          tone: undefined,
+        },
+        {
+          label: t('Used:'),
+          value: sensitiveVisible
+            ? formatQuotaWithCurrency(channel.used_quota_display ?? 0, { compact: true, locale })
+            : SENSITIVE_MASK,
+          tone: undefined,
+        },
+        {
+          label: t('Remaining:'),
+          value: sensitiveVisible
+            ? formatCurrencyFromUSD(channel.balance ?? 0, { compact: true, locale })
+            : SENSITIVE_MASK,
           tone: undefined,
         },
       ]
@@ -293,7 +312,23 @@ function ChannelCardComponent({
         {requestStat && (
           <div className='ml-3 mr-12 mt-2 grid grid-cols-2 divide-x divide-y overflow-hidden rounded-md border bg-muted/20'>
             {statCells.map((cell) => (
-              <div key={cell.label} className='min-w-0 px-2 py-1.5'>
+              <div
+                key={cell.label}
+                className={cn(
+                  'min-w-0 px-2 py-1.5',
+                  cell.label === t('Remaining:') && 'cursor-pointer hover:bg-muted/50'
+                )}
+                title={cell.label === t('Remaining:') ? t('Click to update balance') : undefined}
+                onClick={async (event) => {
+                  if (cell.label !== t('Remaining:')) return
+                  event.stopPropagation()
+                  try {
+                    await handleUpdateChannelBalance(channel.id, queryClient)
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : t('Failed to update balance'))
+                  }
+                }}
+              >
                 <div
                   className='text-muted-foreground/80 truncate text-[10px]'
                   title={cell.label}
@@ -393,11 +428,7 @@ function ChannelCardComponent({
         {/* Footer: Used / Remaining / Priority / Weight. Priority and Weight
             are editable here instead of in the edit drawer; model chips above
             open per-model overrides through the same footer. */}
-        <ChannelRoutingFooter
-          channelId={channel.id}
-          modelNames={models}
-          balanceCell={renderCell('balance')}
-        />
+        <ChannelRoutingFooter channelId={channel.id} />
       </div>
     </ChannelRowActionsLayoutContext.Provider>
   )
