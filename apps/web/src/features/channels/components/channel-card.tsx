@@ -42,6 +42,7 @@ import {
 import type { Channel } from '../types'
 import { ChannelRowActionsLayoutContext } from './channel-row-actions-context'
 import { useChannels } from './channels-provider'
+import { ChannelRoutingFooter } from './channel-routing-footer'
 
 const SENSITIVE_MASK = '••••'
 const VISIBLE_MODEL_COUNT = 4
@@ -389,11 +390,14 @@ function ChannelCardComponent({
           </div>
         )}
 
-        {/* Footer: balance split by the shared cell (used left, remaining right,
-            click the remaining value to refresh) */}
-        <div className='mt-auto border-t px-3 py-1.5'>
-          {renderCell('balance')}
-        </div>
+        {/* Footer: Used / Remaining / Priority / Weight. Priority and Weight
+            are editable here instead of in the edit drawer; model chips above
+            open per-model overrides through the same footer. */}
+        <ChannelRoutingFooter
+          channelId={channel.id}
+          modelNames={models}
+          balanceCell={renderCell('balance')}
+        />
       </div>
     </ChannelRowActionsLayoutContext.Provider>
   )

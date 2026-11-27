@@ -3549,37 +3549,6 @@ function ChannelMutateDrawerContent({
                                 </FormItem>
                               )}
                             />
-
-                            <FormField
-                              control={form.control}
-                              name='priority'
-                              render={({ field }) => (
-                                <FormItem>
-                                  <FormLabel>{t('Priority')}</FormLabel>
-                                  <FormControl>
-                                    <Input
-                                      type='number'
-                                      {...field}
-                                      onChange={(event) => {
-                                        const parsed = Number(
-                                          event.target.value
-                                        )
-                                        field.onChange(
-                                          Number.isFinite(parsed)
-                                            ? Math.trunc(parsed)
-                                            : 0
-                                        )
-                                      }}
-                                    />
-                                  </FormControl>
-                                  <FormDescription>
-                                    {t(FIELD_DESCRIPTIONS.PRIORITY)}
-                                  </FormDescription>
-                                  <FormMessage />
-                                </FormItem>
-                              )}
-                            />
-
                             <FormField
                               control={form.control}
                               name='auto_ban'
