@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { flexRender, type Row } from '@tanstack/react-table'
-import { memo, useMemo } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -47,6 +47,7 @@ import type { Channel } from '../types'
 import { ChannelRowActionsLayoutContext } from './channel-row-actions-context'
 import { useChannels } from './channels-provider'
 import { ChannelRoutingFooter } from './channel-routing-footer'
+import { ModelRoutingDialog } from './model-routing-dialog'
 
 const SENSITIVE_MASK = '••••'
 const VISIBLE_MODEL_COUNT = 4
@@ -70,6 +71,7 @@ function ChannelCardComponent({
 }) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
+  const [modelRoutingTarget, setModelRoutingTarget] = useState<string | null>(null)
   const { sensitiveVisible, setCurrentRow, setOpen } = useChannels()
   const channel = row.original
   const isTagRow = isTagAggregateRow(channel)
@@ -176,11 +178,6 @@ function ChannelCardComponent({
           tone: undefined,
         },
         {
-          label: t('Tokens'),
-          value: compactFormat.format(requestStat.tokens),
-          tone: undefined,
-        },
-        {
           label: t('Used:'),
           value: sensitiveVisible
             ? formatQuotaWithCurrency(channel.used_quota_display ?? 0, { compact: true, locale })
@@ -192,6 +189,11 @@ function ChannelCardComponent({
           value: sensitiveVisible
             ? formatCurrencyFromUSD(channel.balance ?? 0, { compact: true, locale })
             : SENSITIVE_MASK,
+          tone: undefined,
+        },
+        {
+          label: t('Tokens'),
+          value: compactFormat.format(requestStat.tokens),
           tone: undefined,
         },
       ]
@@ -310,7 +312,7 @@ function ChannelCardComponent({
 
         {/* 24h request aggregate */}
         {requestStat && (
-          <div className='ml-3 mr-12 mt-2 grid grid-cols-2 divide-x divide-y overflow-hidden rounded-md border bg-muted/20'>
+          <div className='ml-3 mr-12 mt-2 grid grid-cols-3 divide-x divide-y overflow-hidden rounded-md border bg-muted/20'>
             {statCells.map((cell) => (
               <div
                 key={cell.label}
@@ -406,13 +408,19 @@ function ChannelCardComponent({
         {models.length > 0 && (
           <div className='mt-1.5 flex flex-wrap items-center gap-1 pl-3 pr-12'>
             {models.slice(0, VISIBLE_MODEL_COUNT).map((model) => (
-              <span
+              <button
                 key={model}
-                title={model}
-                className='bg-muted/60 max-w-32 truncate rounded px-1.5 py-0.5 font-mono text-[10px]'
+                type='button'
+                title={`${t('Model routing')}: ${model}`}
+                className='bg-muted/60 hover:bg-muted max-w-32 truncate rounded px-1.5 py-0.5 font-mono text-[10px]'
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setModelRoutingTarget(model)
+                }}
               >
                 {model}
-              </span>
+              </button>
             ))}
             {hiddenModels.length > 0 && (
               <span
@@ -430,6 +438,12 @@ function ChannelCardComponent({
             open per-model overrides through the same footer. */}
         <ChannelRoutingFooter channelId={channel.id} />
       </div>
+      <ModelRoutingDialog
+        channelId={channel.id}
+        model={modelRoutingTarget}
+        open={modelRoutingTarget !== null}
+        onOpenChange={(open) => { if (!open) setModelRoutingTarget(null) }}
+      />
     </ChannelRowActionsLayoutContext.Provider>
   )
 }
