@@ -32,7 +32,7 @@ interface NumericSpinnerInputProps {
   disabled?: boolean
   className?: string
   label?: string
-  variant?: 'spinner' | 'plain'
+  variant?: 'spinner' | 'plain' | 'bare'
 }
 
 export function NumericSpinnerInput({
@@ -137,6 +137,24 @@ export function NumericSpinnerInput({
   const atMin = min !== undefined && Number(localValue) <= min
   const atMax = max !== undefined && Number(localValue) >= max
 
+  if (variant === 'bare' && !editing) {
+    return (
+      <button
+        type='button'
+        onClick={handleStartEdit}
+        disabled={disabled}
+        title={localValue}
+        className={cn(
+          'h-7 w-full cursor-text truncate bg-transparent px-1 text-right font-mono text-xs tabular-nums',
+          'hover:text-foreground/80 text-foreground',
+          disabled && 'cursor-default opacity-50'
+        )}
+      >
+        {localValue}
+      </button>
+    )
+  }
+
   if (variant === 'plain') {
     return (
       <input
@@ -171,8 +189,9 @@ export function NumericSpinnerInput({
         onBlur={handleControlBlur}
         className={cn(
           'group/spinner border-input inline-flex h-7 items-center gap-0 rounded-md border transition-colors',
-          !disabled && 'hover:bg-muted/60',
-          editing && 'bg-muted/60 ring-primary/30 ring-1'
+          !disabled && variant !== 'bare' && 'hover:bg-muted/60',
+          editing && 'bg-muted/60 ring-primary/30 ring-1',
+          variant === 'bare' && editing && 'absolute right-0 top-1/2 z-20 -translate-y-1/2 justify-between bg-background shadow-md'
         )}
       >
         <button
@@ -183,6 +202,7 @@ export function NumericSpinnerInput({
           disabled={disabled || atMin}
           className={cn(
             'text-muted-foreground/0 group-hover/spinner:text-muted-foreground flex h-7 w-6 shrink-0 items-center justify-center rounded-l-md transition-colors',
+            variant === 'bare' && editing && 'text-muted-foreground w-5 px-0',
             !disabled &&
               !atMin &&
               'group-hover/spinner:hover:text-foreground group-hover/spinner:hover:bg-muted',
@@ -200,7 +220,7 @@ export function NumericSpinnerInput({
             onChange={handleInputChange}
             onBlur={commitValue}
             onKeyDown={handleKeyDown}
-            className='h-7 w-10 bg-transparent text-center font-mono text-sm outline-none'
+            className='h-7 w-full min-w-8 max-w-12 bg-transparent text-right font-mono text-xs tabular-nums outline-none'
             autoFocus
           />
         ) : (
@@ -226,6 +246,7 @@ export function NumericSpinnerInput({
           disabled={disabled || atMax}
           className={cn(
             'text-muted-foreground/0 group-hover/spinner:text-muted-foreground flex h-7 w-6 shrink-0 items-center justify-center rounded-r-md transition-colors',
+            variant === 'bare' && editing && 'text-muted-foreground w-5 px-0',
             !disabled &&
               !atMax &&
               'group-hover/spinner:hover:text-foreground group-hover/spinner:hover:bg-muted',
