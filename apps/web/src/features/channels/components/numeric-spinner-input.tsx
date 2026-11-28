@@ -188,10 +188,11 @@ export function NumericSpinnerInput({
       <div
         onBlur={handleControlBlur}
         className={cn(
-          'group/spinner border-input inline-flex h-7 items-center gap-0 rounded-md border transition-colors',
+          'group/spinner inline-flex h-7 items-center gap-0 transition-colors',
+          variant !== 'bare' && 'border-input rounded-md border',
           !disabled && variant !== 'bare' && 'hover:bg-muted/60',
-          editing && 'bg-muted/60 ring-primary/30 ring-1',
-          variant === 'bare' && editing && 'absolute right-0 top-1/2 z-20 -translate-y-1/2 justify-between bg-background shadow-md'
+          editing && variant !== 'bare' && 'bg-muted/60 ring-primary/30 ring-1',
+          variant === 'bare' && editing && 'absolute right-0 top-1/2 z-20 -translate-y-1/2 justify-between bg-transparent',
         )}
       >
         <button
@@ -220,7 +221,7 @@ export function NumericSpinnerInput({
             onChange={handleInputChange}
             onBlur={commitValue}
             onKeyDown={handleKeyDown}
-            className='h-7 w-full min-w-8 max-w-12 bg-transparent text-right font-mono text-xs tabular-nums outline-none'
+            className='h-7 w-12 shrink-0 bg-transparent text-center font-mono text-xs tabular-nums outline-none'
             autoFocus
           />
         ) : (
