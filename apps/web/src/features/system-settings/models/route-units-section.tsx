@@ -46,6 +46,8 @@ import {
 import { Label } from "@/components/ui/label";
 
 import { SettingsSection } from "../components/settings-section";
+import { updateModelRouting } from "@/features/channels/api-model-routing";
+import { NumericSpinnerInput } from "@/features/channels/components/numeric-spinner-input";
 import {
   getRouteUnitAliases,
   getRouteUnits,
@@ -58,7 +60,6 @@ import {
   type DispatchMode,
   type ContextRoute,
 } from "./api-route-units";
-import { NumericSpinnerInput } from "@/features/channels/components/numeric-spinner-input";
 import { formatLatency } from "@/features/performance-metrics/lib/format";
 
 interface RouteUnitsSectionProps {
@@ -421,6 +422,42 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
   const debounceTimers = useRef<Map<number, NodeJS.Timeout>>(new Map());
   const pendingWeights = useRef<Map<number, number>>(new Map());
 
+  const handlePriorityChange = async (unit: RouteUnitView, newPriority: number) => {
+    const original = unit.model_priority;
+    setRouteUnits((prev) =>
+      prev.map((u) =>
+        u.id === unit.id
+          ? { ...u, model_priority: newPriority, priority_override: true }
+          : u,
+      ),
+    );
+    setSavingIds((prev) => new Set(prev).add(unit.id));
+    try {
+      await updateModelRouting({
+        channel_id: unit.channel_id,
+        model: unit.public_model_alias,
+        priority: newPriority,
+      });
+      toast.success(t("Priority updated successfully"));
+    } catch (error) {
+      setRouteUnits((prev) =>
+        prev.map((u) =>
+          u.id === unit.id
+            ? { ...u, model_priority: original, priority_override: unit.priority_override }
+            : u,
+        ),
+      );
+      toast.error(t("Failed to update priority"));
+      console.error(error);
+    } finally {
+      setSavingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(unit.id);
+        return next;
+      });
+    }
+  };
+
   const handleWeightChange = async (id: number, newWeight: number) => {
     // Capture original weight for potential rollback
     const unit = allUnitsById.get(id);
@@ -724,6 +761,11 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
         <TableRow>
           <TableHead className="w-[40px]">#</TableHead>
           <TableHead>{t("Scheduling Model")}</TableHead>
+          <TableHead className="w-[100px]" title={t(
+            "Model priority overrides the channel default; higher priorities are tried first.",
+          )}>
+            {t("Priority")}
+          </TableHead>
           <TableHead className="w-[110px]" title={t(
             "Weight splits traffic among channels of the same priority; higher priorities are tried first.",
           )}>
@@ -733,7 +775,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
           <TableHead className="w-[130px]">
             {t("Share (target/actual)")}
           </TableHead>
-          <TableHead className="w-[90px]">{t("Quality")}</TableHead>
           <TableHead className="w-[110px]">{t("Health")}</TableHead>
           <TableHead className="w-[150px]">
             {t("Latency / Throughput")}
@@ -769,14 +810,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
     }
   };
 
-  // Quality is clamped to [0.5, 1.5] and sits at a neutral 1.0 until the route has
-  // enough samples, so an unsampled route must not be coloured as if it were fine.
-  const qualityClass = (unit: RouteUnitView) => {
-    if (unit.sample_count === 0) return "text-muted-foreground";
-    if (unit.ewma_quality < 0.9) return "text-red-600 dark:text-red-400";
-    if (unit.ewma_quality > 1.1) return "text-green-600 dark:text-green-400";
-    return undefined;
-  };
 
   // The health multiplier comes from the unit health state machine: 1.0 for a
   // settled route, the EWMA score times its slow-start ramp while recovering,
@@ -822,17 +855,22 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
               {channelStatusLabel(unit.channel_status)}
             </span>
           </div>
-          <span
-            className="truncate font-mono text-xs text-muted-foreground"
-            title={
-              unit.base_url
-                ? `${unit.upstream_model} — ${unit.base_url}`
-                : unit.upstream_model
-            }
-          >
-            {unit.upstream_model}
-            {unit.base_url ? ` · ${unit.base_url}` : ""}
-          </span>
+        </div>
+      </TableCell>
+
+      <TableCell>
+        <div className="flex items-center gap-1">
+          <NumericSpinnerInput
+            variant="bare"
+            value={unit.model_priority}
+            onChange={(value) => void handlePriorityChange(unit, value)}
+            min={0}
+            disabled={loadingUnits || isSaving(unit.id)}
+            className="w-12 shrink-0"
+          />
+          {unit.priority_override && (
+            <span className="text-[10px] text-amber-600" title={t("Model priority overrides channel default")}>★</span>
+          )}
         </div>
       </TableCell>
 
@@ -885,18 +923,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
         </div>
       </TableCell>
 
-      <TableCell className="font-mono text-sm">
-        <div className="flex flex-col gap-0.5">
-          <span className={qualityClass(unit)}>
-            {unit.ewma_quality.toFixed(2)}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            {unit.sample_count > 0
-              ? `${(unit.success_ewma * 100).toFixed(0)}% ok · n=${unit.sample_count}`
-              : t("neutral")}
-          </span>
-        </div>
-      </TableCell>
 
       <TableCell className="text-sm">
         <div className="flex flex-col gap-0.5">
@@ -934,14 +960,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
               unit.health_multiplier *
               unit.share_correction
             ).toFixed(2)}
-          </span>
-          <span
-            className="text-xs text-muted-foreground"
-            title={t("base weight × quality × health × share correction")}
-          >
-            {(unit.static_weight + 1).toFixed(0)}×{unit.ewma_quality.toFixed(2)}×
-            {unit.health_multiplier.toFixed(2)}×
-            {unit.share_correction.toFixed(2)}
           </span>
         </div>
       </TableCell>

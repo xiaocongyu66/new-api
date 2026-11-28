@@ -425,6 +425,10 @@ type RouteUnitView struct {
 	// ChannelPriority is the serving channel's scheduling tier: higher tiers
 	// are tried first, and the static weight splits traffic inside a tier.
 	ChannelPriority int64 `json:"channel_priority"`
+	// ModelPriority is the effective scheduling tier for this route's model:
+	// the channel default unless a (channel, model) override exists.
+	ModelPriority    int64 `json:"model_priority"`
+	PriorityOverride bool  `json:"priority_override"`
 
 	// Runtime EWMA observation, read straight from the in-memory store. These are
 	// read-only diagnostics: they make it possible to confirm that the route unit
@@ -481,6 +485,16 @@ func GetRouteUnitViewsByAlias(alias string) ([]RouteUnitView, error) {
 		return nil, err
 	}
 	channelMap := make(map[int]Channel, len(channels))
+	// Model-level priority overrides, keyed by channel + configured model.
+	modelOverrides := make(map[modelPriorityKey]int64)
+	var overrideRows []ChannelModelRouting
+	if err := dbx.DB.Where("priority IS NOT NULL").Find(&overrideRows).Error; err == nil {
+		for _, row := range overrideRows {
+			if row.Priority != nil {
+				modelOverrides[modelPriorityKey{channelId: row.ChannelId, model: row.Model}] = *row.Priority
+			}
+		}
+	}
 	for _, ch := range channels {
 		channelMap[ch.Id] = ch
 	}
@@ -521,6 +535,12 @@ func GetRouteUnitViewsByAlias(alias string) ([]RouteUnitView, error) {
 		}
 		if ok {
 			view.ChannelPriority = ch.GetPriority()
+		}
+		if p, overridden := modelOverrides[modelPriorityKey{channelId: r.ChannelId, model: r.PublicModelAlias}]; overridden {
+			view.ModelPriority = p
+			view.PriorityOverride = true
+		} else {
+			view.ModelPriority = view.ChannelPriority
 		}
 		// GetHandle deliberately does not create state: listing route units must
 		// not materialise entries for routes that have never served a request.
