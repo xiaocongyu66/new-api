@@ -759,7 +759,9 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
     () => (
       <TableHeader>
         <TableRow>
-          <TableHead className="w-[40px]">#</TableHead>
+          <TableHead className="w-[32px]">
+            <span className="sr-only">{t("Status")}</span>
+          </TableHead>
           <TableHead>{t("Scheduling Model")}</TableHead>
           <TableHead className="w-[100px]" title={t(
             "Model priority overrides the channel default; higher priorities are tried first.",
@@ -788,29 +790,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
 
   const isSaving = (id: number) => savingIds.has(id);
 
-  const channelStatusLabel = (status: number) => {
-    switch (status) {
-      case 1:
-        return t("Active");
-      case 2:
-        return t("Disabled");
-      default:
-        return t("Unknown");
-    }
-  };
-
-  const channelStatusClass = (status: number) => {
-    switch (status) {
-      case 1:
-        return "text-green-600 dark:text-green-400";
-      case 2:
-        return "text-red-600 dark:text-red-400";
-      default:
-        return "text-muted-foreground";
-    }
-  };
-
-
   // The health multiplier comes from the unit health state machine: 1.0 for a
   // settled route, the EWMA score times its slow-start ramp while recovering,
   // and 0 while cooling or terminally disabled. Naming the state is what
@@ -827,46 +806,58 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
     return "text-green-600 dark:text-green-400";
   };
 
+  // Leading status dot: gray = disabled, red = unavailable (cooling or
+  // isolated), amber = degraded, green = healthy.
+  const statusDotClass = (unit: RouteUnitView) => {
+    if (!unit.enabled || unit.channel_status !== 1) return "bg-muted-foreground/50";
+    if (unit.health_multiplier <= 0) return "bg-red-500";
+    if (unit.health_multiplier < 1) return "bg-amber-500";
+    return "bg-emerald-500";
+  };
+
+  const statusDotTitle = (unit: RouteUnitView) => {
+    if (!unit.enabled || unit.channel_status !== 1) return t("Disabled");
+    return healthLabel(unit.health_multiplier);
+  };
+
   const renderUnitRow = (
     unit: RouteUnitView,
-    index: number,
+    _index: number,
     lopsided: boolean,
     channelWeightTotal: number,
   ) => (
     <TableRow key={unit.id} className={unit.enabled ? undefined : "opacity-60"}>
-      <TableCell className="font-mono text-muted-foreground">
-        {index + 1}
+      <TableCell>
+        <span
+          className={`inline-block size-2 rounded-full ${statusDotClass(unit)}`}
+          title={statusDotTitle(unit)}
+        />
       </TableCell>
       <TableCell>
         <div className="flex flex-col gap-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">{unit.channel_name}</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium">{unit.public_model_alias}</span>
             {unit.key_index > 0 && (
               <Badge variant="secondary" className="font-mono text-[10px]">
                 {t("key")} {unit.key_index}
               </Badge>
             )}
-            <Badge variant="outline" className="font-mono text-[10px]">
-              {unit.public_model_alias}
-            </Badge>
-            <span
-              className={`text-xs ${channelStatusClass(unit.channel_status)}`}
-            >
-              {channelStatusLabel(unit.channel_status)}
-            </span>
           </div>
+          <span className="text-muted-foreground truncate font-mono text-[10px]">
+            #{unit.channel_id} {unit.channel_name}
+          </span>
         </div>
       </TableCell>
 
       <TableCell>
         <div className="flex items-center gap-1">
           <NumericSpinnerInput
-            variant="bare"
             value={unit.model_priority}
             onChange={(value) => void handlePriorityChange(unit, value)}
             min={0}
+            step={1}
             disabled={loadingUnits || isSaving(unit.id)}
-            className="w-12 shrink-0"
+            className="w-[90px]"
           />
           {unit.priority_override && (
             <span className="text-[10px] text-amber-600" title={t("Model priority overrides channel default")}>★</span>
@@ -1148,10 +1139,11 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
                       #{group.channelId}
                     </span>
                     <span
-                      className={`text-xs ${channelStatusClass(group.status)}`}
-                    >
-                      {channelStatusLabel(group.status)}
-                    </span>
+                      className={`inline-block size-2 rounded-full ${
+                        group.status === 1 ? "bg-emerald-500" : "bg-muted-foreground/50"
+                      }`}
+                      title={group.status === 1 ? t("Active") : t("Disabled")}
+                    />
                     <Badge variant="outline" className="font-mono text-[10px]">
                       P{group.priority}
                     </Badge>
