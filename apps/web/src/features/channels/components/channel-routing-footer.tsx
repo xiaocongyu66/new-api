@@ -54,30 +54,30 @@ export function ChannelRoutingFooter({ channelId }: { channelId: number }) {
 
   return (
     <div
-      className='mt-auto border-t px-3 py-2'
+      className='mt-auto border-t px-2 py-2'
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      {/* Two readable columns: full labels above, generous number inputs below */}
-      <div className='grid grid-cols-2 gap-4'>
-        <label className='flex min-w-0 items-center justify-between gap-2'>
-          <span className='text-muted-foreground shrink-0 text-[10px]'>{t('Priority')}</span>
+      {/* Equal columns with a centered divider and padding on both sides. */}
+      <div className='grid grid-cols-2 divide-x divide-border/60'>
+        <label className='flex min-w-0 items-center justify-between gap-0.5 pr-2'>
+          <span className='text-muted-foreground min-w-0 truncate text-[10px]'>{t('Priority')}</span>
           <NumericSpinnerInput
             value={priority}
             onChange={(v) => void saveChannel('priority', v)}
             min={0}
             disabled={busy || !routing}
-            className='w-16 shrink-0'
+            className='w-[98px] shrink-0'
           />
         </label>
-        <label className='flex min-w-0 items-center justify-between gap-2'>
-          <span className='text-muted-foreground shrink-0 text-[10px]'>{t('Weight')}</span>
+        <label className='flex min-w-0 items-center justify-between gap-0.5 pl-2'>
+          <span className='text-muted-foreground min-w-0 truncate text-[10px]'>{t('Weight')}</span>
           <NumericSpinnerInput
             value={weight}
             onChange={(v) => void saveChannel('weight', v)}
             min={0}
             disabled={busy || !routing}
-            className='w-16 shrink-0'
+            className='w-[98px] shrink-0'
           />
         </label>
       </div>
