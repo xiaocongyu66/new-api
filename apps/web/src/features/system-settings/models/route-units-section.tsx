@@ -35,14 +35,6 @@ import { Loader2, RefreshCw, GripVertical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 
 import { SettingsSection } from "../components/settings-section";
@@ -54,7 +46,6 @@ import {
   updateRouteUnit,
   getDispatchPolicy,
   getContextRoutes,
-  saveModelAliasDispatch,
   type RouteUnitAliasSummary,
   type RouteUnitView,
   type DispatchMode,
@@ -95,7 +86,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
   const [policyLoading, setPolicyLoading] = useState(false);
   const [contextRoutes, setContextRoutes] = useState<ContextRoute[]>([]);
   const [contextLoading, setContextLoading] = useState(false);
-  const [savingPolicy, setSavingPolicy] = useState(false);
   const [drafts, setDrafts] = useState<ContextIntervalDraft[]>([]);
   const [reloadToken, setReloadToken] = useState(0);
   useEffect(() => {
@@ -553,98 +543,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
     };
   }, []);
 
-  const handleSaveDispatchPolicy = async () => {
-    if (!policyAlias) return;
-    if (dispatchMode === "context_range") {
-      // Client-side guard mirroring the backend rules: each interval must be
-      // well-formed, and no two intervals may overlap. Block before any request.
-      for (const d of drafts) {
-        if (d.max !== 0 && d.max < d.min) {
-          toast.error(t("Invalid interval range"));
-          return;
-        }
-      }
-      for (let i = 0; i < drafts.length; i++) {
-        for (let j = i + 1; j < drafts.length; j++) {
-          const a = drafts[i];
-          const b = drafts[j];
-          const aMax = a.max === 0 ? Number.POSITIVE_INFINITY : a.max;
-          const bMax = b.max === 0 ? Number.POSITIVE_INFINITY : b.max;
-          if (a.min <= bMax && b.min <= aMax) {
-            toast.error(t("Context intervals overlap"));
-            return;
-          }
-        }
-      }
-    }
-    setSavingPolicy(true);
-    try {
-      const fb = fallbackAlias.trim() === "" ? null : fallbackAlias.trim();
-      // Atomic save: policy and context rows land in one transaction, so a
-      // failed second call can never leave the alias in context_range mode
-      // with zero routes (which would take the model offline).
-      const items: Omit<ContextRoute, "id" | "alias">[] = [];
-      if (dispatchMode === "context_range") {
-        drafts.forEach((draft) => {
-          const orderedIds = [...draft.fallbackOrder];
-          // Filter disabled route units and ensure selected units are present.
-          const enabledSelected = draft.selectedUnitIds.filter(
-            (id) => unitById.get(id)?.enabled,
-          );
-          for (const id of enabledSelected) {
-            if (!orderedIds.includes(id)) orderedIds.push(id);
-          }
-          const filtered = orderedIds.filter(
-            (id) => unitById.get(id)?.enabled,
-          );
-          filtered.forEach((unitId, unitIdx) => {
-            const unit = unitById.get(unitId);
-            if (!unit) return;
-            items.push({
-              context_min: Number.isFinite(draft.min) ? draft.min : 0,
-              context_max: Number.isFinite(draft.max) ? draft.max : 0,
-              channel_id: unit.channel_id,
-              key_index: unit.key_index,
-              upstream_model: unit.upstream_model,
-              static_weight: unit.static_weight,
-              enabled: true,
-              sort_order: unitIdx,
-            });
-          });
-        });
-        items.sort(
-          (a, b) =>
-            a.context_min - b.context_min || a.sort_order - b.sort_order,
-        );
-      }
-      const data = await saveModelAliasDispatch(
-        policyAlias,
-        dispatchMode,
-        fb,
-        items,
-      );
-      setDispatchMode(dispatchMode);
-      setFallbackAlias(fb ?? "");
-      setContextRoutes(data?.items ?? []);
-      toast.success(t("Dispatch policy saved"));
-    } catch (error) {
-      const status = isAxiosError(error) ? error.response?.status : undefined;
-      if (status === 404) {
-        toast.error(
-          t("Backend not updated: dispatch policy endpoint unavailable"),
-        );
-        setDispatchMode("weighted_pool");
-        setFallbackAlias("");
-        setContextRoutes([]);
-        setDrafts([]);
-      } else {
-        toast.error(t("Failed to save dispatch policy"));
-      }
-      console.error(error);
-    } finally {
-      setSavingPolicy(false);
-    }
-  };
 
   const addInterval = () => {
     setDrafts((prev) => [
@@ -747,14 +645,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
       );
     };
 
-  const dispatchModeItems = useMemo(
-    () => [
-      { value: "weighted_pool", label: t("Weighted pool") },
-      { value: "context_range", label: t("Context range") },
-      { value: "delegate", label: t("Delegate") },
-    ],
-    [t],
-  );
   const tableHeader = useMemo(
     () => (
       <TableHeader>
@@ -986,32 +876,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
         {/* Dispatch mode is a page-level control, placed above the channel filter. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="flex items-center gap-2">
-              <Label htmlFor="dispatch-mode" className="shrink-0">
-                {t("Dispatch mode")}
-              </Label>
-              <Select
-                items={dispatchModeItems}
-                value={dispatchMode}
-                onValueChange={(value) => {
-                  if (value === null) return;
-                  setDispatchMode(value as DispatchMode);
-                }}
-              >
-                <SelectTrigger id="dispatch-mode" disabled={!policyAlias}>
-                  <SelectValue placeholder={t("Select dispatch mode")} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {dispatchModeItems.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex items-center gap-2">
               <Label htmlFor="dispatch-alias" className="shrink-0">
                 {t("Public Model Alias")}
               </Label>
@@ -1039,17 +903,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
             {policyLoading && (
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             )}
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleSaveDispatchPolicy}
-              disabled={savingPolicy || !policyAlias}
-            >
-              {savingPolicy && (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              )}
-              {t("Save policy")}
-            </Button>
           </div>
 
         {/* Channel filter: text search plus multi-select channel buttons. */}
