@@ -31,6 +31,7 @@ import {
   type ChannelModelHealthRow,
 } from '../../api'
 import { useChannels } from '../channels-provider'
+import { getModelRouting, type ModelRoutingView } from '../../api-model-routing'
 
 type RouteHealthDialogProps = {
   open: boolean
@@ -67,6 +68,7 @@ export function RouteHealthDialog({
   const { t } = useTranslation()
   const { currentRow } = useChannels()
   const [rows, setRows] = useState<ChannelModelHealthRow[]>([])
+  const [modelRouting, setModelRouting] = useState<ModelRoutingView[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [pendingRoute, setPendingRoute] = useState<string | null>(null)
 
@@ -81,6 +83,8 @@ export function RouteHealthDialog({
         throw new Error(res.message || t('Failed to load route health'))
       }
       setRows(res.data ?? [])
+      const routing = await getModelRouting(channelId)
+      setModelRouting(routing.models)
     } catch (error: unknown) {
       toast.error(
         error instanceof Error ? error.message : t('Failed to load route health')
@@ -194,6 +198,12 @@ export function RouteHealthDialog({
                     {t('Score')}
                   </th>
                   <th className='px-3 py-2 text-left font-medium'>
+                    {t('Priority')}
+                  </th>
+                  <th className='px-3 py-2 text-left font-medium'>
+                    {t('Weight')}
+                  </th>
+                  <th className='px-3 py-2 text-left font-medium'>
                     {t('Slow start')}
                   </th>
                   <th className='px-3 py-2 text-left font-medium'>
@@ -218,6 +228,12 @@ export function RouteHealthDialog({
                       {formatCountdown(row.remaining_cooldown_ms)}
                     </td>
                     <td className='px-3 py-2'>{row.ewma_score.toFixed(2)}</td>
+                    <td className='px-3 py-2 tabular-nums'>
+                      {modelRouting.find((m) => m.model === row.model)?.priority ?? '—'}
+                    </td>
+                    <td className='px-3 py-2 tabular-nums'>
+                      {modelRouting.find((m) => m.model === row.model)?.weight ?? '—'}
+                    </td>
                     <td className='px-3 py-2'>
                       {row.state === 'slow_start'
                         ? `${Math.round(row.slow_start_factor * 100)}%`

@@ -145,7 +145,7 @@ export function NumericSpinnerInput({
         disabled={disabled}
         title={localValue}
         className={cn(
-          'h-7 w-full cursor-text truncate bg-transparent px-1 text-right font-mono text-xs tabular-nums',
+          'h-7 w-full cursor-text truncate bg-transparent px-1 text-center font-mono text-xs tabular-nums',
           'hover:text-foreground/80 text-foreground',
           disabled && 'cursor-default opacity-50'
         )}
