@@ -78,26 +78,13 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
   const [selectedChannelIds, setSelectedChannelIds] = useState<Set<number>>(
     () => new Set(),
   );
-  const [aliasDraft, setAliasDraft] = useState("");
   // Dispatch policy / context-range state
   const [dispatchMode, setDispatchMode] =
     useState<DispatchMode>("weighted_pool");
-  const [fallbackAlias, setFallbackAlias] = useState<string>("");
-  const [policyLoading, setPolicyLoading] = useState(false);
   const [contextRoutes, setContextRoutes] = useState<ContextRoute[]>([]);
   const [contextLoading, setContextLoading] = useState(false);
   const [drafts, setDrafts] = useState<ContextIntervalDraft[]>([]);
   const [reloadToken, setReloadToken] = useState(0);
-  useEffect(() => {
-    setAliasDraft(policyAlias);
-  }, [policyAlias]);
-
-  const commitAliasDraft = () => {
-    const next = aliasDraft.trim();
-    setAliasDraft(next);
-    setPolicyAlias(next);
-  };
-
   // Dispatch configuration is per alias; the flat view only filters channels.
   const policyUnits = useMemo(
     () => routeUnits.filter((unit) => unit.public_model_alias === policyAlias),
@@ -181,15 +168,12 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
       setContextRoutes([]);
       setDrafts([]);
       setDispatchMode("weighted_pool");
-      setFallbackAlias("");
-      setPolicyLoading(false);
       setContextLoading(false);
       return;
     }
 
     let cancelled = false;
     const loadPolicyAndRoutes = async () => {
-      setPolicyLoading(true);
       setContextLoading(true);
       try {
         const [policy, routesResp] = await Promise.all([
@@ -198,7 +182,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
         ]);
         if (cancelled) return;
         setDispatchMode((policy.mode as DispatchMode) || "weighted_pool");
-        setFallbackAlias(policy.fallback_alias ?? "");
         setContextRoutes(routesResp?.items ?? []);
       } catch (error) {
         if (!cancelled) {
@@ -208,7 +191,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
               tRef.current("Backend not updated: dispatch policy endpoint unavailable"),
             );
             setDispatchMode("weighted_pool");
-            setFallbackAlias("");
             setContextRoutes([]);
             setDrafts([]);
           } else {
@@ -218,7 +200,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
         }
       } finally {
         if (!cancelled) {
-          setPolicyLoading(false);
           setContextLoading(false);
         }
       }
@@ -317,55 +298,43 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
   const deferredChannelSearch = useDeferredValue(channelSearch);
   // One card per channel; within it the routes keep the original table. Search
   // and the channel chips filter cards, not individual rows.
-  const channelGroups = useMemo(() => {
-    const byChannel = new Map<
-      number,
+  const aliasGroups = useMemo(() => {
+    const byAlias = new Map<
+      string,
       {
-        channelId: number;
-        name: string;
-        status: number;
-        // Priority is a channel-level scheduling tier; every route of the
-        // channel carries the same value.
-        priority: number;
+        alias: string;
         units: RouteUnitView[];
       }
     >();
     for (const unit of routeUnits) {
-      let group = byChannel.get(unit.channel_id);
+      let group = byAlias.get(unit.public_model_alias);
       if (!group) {
-        group = {
-          channelId: unit.channel_id,
-          name: unit.channel_name,
-          status: unit.channel_status,
-          priority: unit.channel_priority,
-          units: [],
-        };
-        byChannel.set(unit.channel_id, group);
+        group = { alias: unit.public_model_alias, units: [] };
+        byAlias.set(unit.public_model_alias, group);
       }
       group.units.push(unit);
     }
 
     const query = deferredChannelSearch.trim().toLowerCase();
-    return Array.from(byChannel.values())
-      .filter((group) => {
-        if (
-          selectedChannelIds.size > 0 &&
-          !selectedChannelIds.has(group.channelId)
-        ) {
-          return false;
-        }
-        if (!query) return true;
-        return (
-          group.name.toLowerCase().includes(query) ||
-          String(group.channelId).includes(query) ||
-          group.units.some(
-            (unit) =>
-              unit.upstream_model.toLowerCase().includes(query) ||
-              unit.public_model_alias.toLowerCase().includes(query),
-          )
-        );
-      })
-      .sort((a, b) => a.channelId - b.channelId);
+    // Channel chips still filter: only units of the selected channels remain,
+    // then the remaining units are grouped by their public model alias.
+    const selected = selectedChannelIds;
+    return Array.from(byAlias.values())
+      .map((group) => ({
+        ...group,
+        units: group.units.filter((unit) => {
+          if (selected.size > 0 && !selected.has(unit.channel_id)) return false;
+          if (!query) return true;
+          return (
+            unit.channel_name.toLowerCase().includes(query) ||
+            String(unit.channel_id).includes(query) ||
+            unit.upstream_model.toLowerCase().includes(query) ||
+            group.alias.toLowerCase().includes(query)
+          );
+        }),
+      }))
+      .filter((group) => group.units.length > 0)
+      .sort((a, b) => a.alias.localeCompare(b.alias));
   }, [routeUnits, deferredChannelSearch, selectedChannelIds]);
 
   // Totals are derived from the rows on screen so the badges cannot disagree
@@ -873,38 +842,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
   return (
     <SettingsSection title={t("Route Units")}>
       <div className="space-y-6 rounded-xl bg-card-surface p-4 backdrop-blur-card">
-        {/* Dispatch mode is a page-level control, placed above the channel filter. */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="flex items-center gap-2">
-              <Label htmlFor="dispatch-alias" className="shrink-0">
-                {t("Public Model Alias")}
-              </Label>
-              <Input
-                id="dispatch-alias"
-                value={aliasDraft}
-                onChange={(event) => setAliasDraft(event.target.value)}
-                onBlur={commitAliasDraft}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") commitAliasDraft();
-                }}
-                placeholder={t("Select an alias")}
-                className="w-[200px]"
-              />
-            </div>
-            {dispatchMode === "delegate" && (
-              <Input
-                value={fallbackAlias}
-                onChange={(event) => setFallbackAlias(event.target.value)}
-                placeholder={t("Delegate target alias (optional)")}
-                aria-label={t("Delegate target alias (optional)")}
-                disabled={!policyAlias}
-              />
-            )}
-            {policyLoading && (
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-            )}
-          </div>
-
         {/* Channel filter: text search plus multi-select channel buttons. */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -971,7 +908,7 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
               {t("Loading route units...")}
             </span>
           </div>
-        ) : channelGroups.length === 0 ? (
+        ) : aliasGroups.length === 0 ? (
           <div className="py-8 text-center text-muted-foreground">
             {routeUnits.length === 0
               ? t("No route units for this alias")
@@ -979,27 +916,15 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
           </div>
         ) : (
           <div className="space-y-4">
-            {channelGroups.map((group) => {
+            {aliasGroups.map((group) => {
               const summary = summarizeUnits(group.units);
               return (
                 <section
-                  key={group.channelId}
+                  key={group.alias}
                   className="space-y-3 rounded-lg border bg-background/40 p-3 [content-visibility:auto] [contain-intrinsic-size:0_240px]"
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{group.name}</span>
-                    <span className="text-muted-foreground font-mono text-xs">
-                      #{group.channelId}
-                    </span>
-                    <span
-                      className={`inline-block size-2 rounded-full ${
-                        group.status === 1 ? "bg-emerald-500" : "bg-muted-foreground/50"
-                      }`}
-                      title={group.status === 1 ? t("Active") : t("Disabled")}
-                    />
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      P{group.priority}
-                    </Badge>
+                    <span className="font-medium">{group.alias}</span>
                     <Badge variant="outline">
                       {t("Routes")}: {summary.enabled}/{summary.total}
                     </Badge>
