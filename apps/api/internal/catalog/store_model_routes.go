@@ -408,6 +408,14 @@ func SeedModelAliasDispatchPolicies() error {
 	})
 }
 
+// channelpkgDefaultWeight resolves a channel's default weight for its models.
+func channelpkgDefaultWeight(ch *Channel) int {
+	if ch.Weight != nil {
+		return *ch.Weight
+	}
+	return defaultRouteStaticWeight
+}
+
 // RouteUnitView is a flattened view of a route unit joined with channel info.
 type RouteUnitView struct {
 	Id               int     `json:"id"`
@@ -425,6 +433,8 @@ type RouteUnitView struct {
 	// ChannelPriority is the serving channel's scheduling tier: higher tiers
 	// are tried first, and the static weight splits traffic inside a tier.
 	ChannelPriority int64 `json:"channel_priority"`
+	// ChannelWeight is the channel-level default weight for its models.
+	ChannelWeight int `json:"channel_weight"`
 	// ModelPriority is the effective scheduling tier for this route's model:
 	// the channel default unless a (channel, model) override exists.
 	ModelPriority    int64 `json:"model_priority"`
@@ -535,6 +545,7 @@ func GetRouteUnitViewsByAlias(alias string) ([]RouteUnitView, error) {
 		}
 		if ok {
 			view.ChannelPriority = ch.GetPriority()
+			view.ChannelWeight = channelpkgDefaultWeight(&ch)
 		}
 		if p, overridden := modelOverrides[modelPriorityKey{channelId: r.ChannelId, model: r.PublicModelAlias}]; overridden {
 			view.ModelPriority = p

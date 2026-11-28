@@ -633,13 +633,13 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
           </TableHead>
           <TableHead className="w-[90px]">{t("Enabled")}</TableHead>
           <TableHead className="w-[130px]">
-            {t("Share (target/actual)")}
+            {t("Expected")}
           </TableHead>
-          <TableHead className="w-[110px]">{t("Health")}</TableHead>
+          <TableHead className="w-[110px]">{t("Status")}</TableHead>
           <TableHead className="w-[150px]">
-            {t("Latency / Throughput")}
+            {t("Traffic")}
           </TableHead>
-          <TableHead className="w-[130px]">{t("Final Score")}</TableHead>
+          <TableHead className="w-[130px]">{t("Score")}</TableHead>
         </TableRow>
       </TableHeader>
     ),
@@ -694,16 +694,24 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
       <TableCell>
         <div className="flex flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-medium">{unit.public_model_alias}</span>
+            <span className="text-sm font-medium">{unit.public_model_alias}</span>
             {unit.key_index > 0 && (
               <Badge variant="secondary" className="font-mono text-[10px]">
                 {t("key")} {unit.key_index}
               </Badge>
             )}
           </div>
-          <span className="text-muted-foreground truncate font-mono text-[10px]">
-            #{unit.channel_id} {unit.channel_name}
-          </span>
+          <div className="flex items-center gap-1">
+            <span className="text-muted-foreground truncate font-mono text-[10px]">
+              #{unit.channel_id} {unit.channel_name}
+            </span>
+            <Badge variant="outline" className="font-mono text-[10px]">
+              p {unit.channel_priority}
+            </Badge>
+            <Badge variant="outline" className="font-mono text-[10px]">
+              w {unit.channel_weight}
+            </Badge>
+          </div>
         </div>
       </TableCell>
 

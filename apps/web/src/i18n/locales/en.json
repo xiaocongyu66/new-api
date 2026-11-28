@@ -4855,6 +4855,8 @@
     "Scope Type": "Scope Type",
     "Scopes": "Scopes",
     "Score": "Score",
+    "Expected": "Expected",
+    "Traffic": "Traffic",
     "Score aging constant (ms)": "Score aging constant (ms)",
     "Score floor": "Score floor",
     "Score floor must be between 0 and 1": "Score floor must be between 0 and 1",
