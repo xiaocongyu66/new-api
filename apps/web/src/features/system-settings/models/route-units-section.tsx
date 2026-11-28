@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import React, { useState, useEffect, useRef, useMemo, useDeferredValue } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { isAxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -295,7 +295,6 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
     );
   }, [routeUnits]);
 
-  const deferredChannelSearch = useDeferredValue(channelSearch);
   // One card per channel; within it the routes keep the original table. Search
   // and the channel chips filter cards, not individual rows.
   const aliasGroups = useMemo(() => {
@@ -315,7 +314,7 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
       group.units.push(unit);
     }
 
-    const query = deferredChannelSearch.trim().toLowerCase();
+    const query = channelSearch.trim().toLowerCase();
     // Channel chips still filter: only units of the selected channels remain,
     // then the remaining units are grouped by their public model alias.
     const selected = selectedChannelIds;
@@ -335,7 +334,7 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
       }))
       .filter((group) => group.units.length > 0)
       .sort((a, b) => a.alias.localeCompare(b.alias));
-  }, [routeUnits, deferredChannelSearch, selectedChannelIds]);
+  }, [routeUnits, channelSearch, selectedChannelIds]);
 
   // Totals are derived from the rows on screen so the badges cannot disagree
   // with the table. A route weighing 10x+ below its channel's strongest peer is
@@ -841,7 +840,7 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
 
   return (
     <SettingsSection title={t("Route Units")}>
-      <div className="space-y-6 rounded-xl bg-card-surface p-4 backdrop-blur-card">
+      <div className="space-y-6">
         {/* Channel filter: text search plus multi-select channel buttons. */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">

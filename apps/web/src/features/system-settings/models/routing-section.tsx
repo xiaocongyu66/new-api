@@ -67,7 +67,7 @@ export function RoutingTabs() {
         onClick={() => setTab('reliability')}
         className={cnTab(tab === 'reliability')}
       >
-        {t('Configuration')}
+        {t('Global')}
       </button>
       <button
         type='button'
@@ -76,7 +76,7 @@ export function RoutingTabs() {
         onClick={() => setTab('units')}
         className={cnTab(tab === 'units')}
       >
-        {t('Health')}
+        {t('Routing')}
       </button>
       <button
         type='button'
