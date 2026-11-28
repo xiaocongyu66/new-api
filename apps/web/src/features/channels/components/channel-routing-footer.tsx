@@ -63,23 +63,21 @@ export function ChannelRoutingFooter({ channelId }: { channelId: number }) {
         <label className='flex min-w-0 items-center gap-2'>
           <span className='text-muted-foreground shrink-0 text-[10px]'>{t('Priority')}</span>
           <NumericSpinnerInput
-            variant='bare'
             value={priority}
             onChange={(v) => void saveChannel('priority', v)}
             min={0}
             disabled={busy || !routing}
-            className='w-16'
+            className='w-[90px]'
           />
         </label>
         <label className='flex min-w-0 items-center justify-end gap-2'>
           <span className='text-muted-foreground shrink-0 text-[10px]'>{t('Weight')}</span>
           <NumericSpinnerInput
-            variant='bare'
             value={weight}
             onChange={(v) => void saveChannel('weight', v)}
             min={0}
             disabled={busy || !routing}
-            className='w-16'
+            className='w-[90px]'
           />
         </label>
       </div>
