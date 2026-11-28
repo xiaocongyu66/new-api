@@ -60,7 +60,7 @@ export function ChannelRoutingFooter({ channelId }: { channelId: number }) {
     >
       {/* Two readable columns: full labels above, generous number inputs below */}
       <div className='grid grid-cols-2 gap-2'>
-        <label className='relative flex min-w-0 items-center justify-between gap-1'>
+        <label className='flex min-w-0 items-center gap-2'>
           <span className='text-muted-foreground shrink-0 text-[10px]'>{t('Priority')}</span>
           <NumericSpinnerInput
             variant='bare'
@@ -68,10 +68,10 @@ export function ChannelRoutingFooter({ channelId }: { channelId: number }) {
             onChange={(v) => void saveChannel('priority', v)}
             min={0}
             disabled={busy || !routing}
-            className='w-16 shrink-0'
+            className='w-16'
           />
         </label>
-        <label className='relative flex min-w-0 items-center justify-between gap-1'>
+        <label className='flex min-w-0 items-center justify-end gap-2'>
           <span className='text-muted-foreground shrink-0 text-[10px]'>{t('Weight')}</span>
           <NumericSpinnerInput
             variant='bare'
@@ -79,7 +79,7 @@ export function ChannelRoutingFooter({ channelId }: { channelId: number }) {
             onChange={(v) => void saveChannel('weight', v)}
             min={0}
             disabled={busy || !routing}
-            className='w-16 shrink-0'
+            className='w-16'
           />
         </label>
       </div>

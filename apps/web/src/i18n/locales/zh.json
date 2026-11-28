@@ -64,7 +64,7 @@
     "Group Limits": "分组限制",
     "Group limits need at least one group with a positive amount": "分组限制至少需要一个分组且数值大于 0",
     "These groups become the limit table rows": "这些分组会成为限制表格的行",
-    "admin.routing": "路由",
+    "admin.routing": "别名",
     "，": "，",
     ", and": "，和",
     "，and ": "，并",

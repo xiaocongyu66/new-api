@@ -64,7 +64,7 @@
     "Group Limits": "Group Limits",
     "Group limits need at least one group with a positive amount": "Group limits need at least one group with a positive amount",
     "These groups become the limit table rows": "These groups become the limit table rows",
-    "admin.routing": "Routing",
+    "admin.routing": "Alias",
     "，": ", ",
     ", and": ", and",
     "，and ": ", and ",
