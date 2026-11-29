@@ -595,6 +595,15 @@ func (channel *Channel) Insert() error {
 }
 
 func (channel *Channel) updateWithTx(tx *gorm.DB) error {
+	// The previous default weight is what "still inheriting" is measured against
+	// in syncChannelWeightToRoutes, so it must be read before the update.
+	var previous Channel
+	if err := tx.Select("weight").Where("id = ?", channel.Id).Take(&previous).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		previous.Weight = nil
+	}
 	if channel.ChannelInfo.IsMultiKey {
 		keyStr := channel.Key
 		if keyStr == "" {
@@ -640,7 +649,14 @@ func (channel *Channel) updateWithTx(tx *gorm.DB) error {
 	}
 	// An edit that changes models, groups or key count changes the route unit set;
 	// syncing here is what keeps the selector's view of this channel current.
-	return SyncChannelModelRoutesWithTx(tx, channel.Id)
+	if err := SyncChannelModelRoutesWithTx(tx, channel.Id); err != nil {
+		return err
+	}
+	// SyncChannelModelRoutesWithTx preserves existing per-unit weights by design,
+	// so a changed channel default must be projected onto the units that were
+	// still inheriting it — otherwise the footer's Weight control would only
+	// change the displayed number, never the traffic split.
+	return syncChannelWeightToRoutes(tx, channel.Id, previous.Weight, channel.Weight)
 }
 
 func (channel *Channel) Update() error {
@@ -675,6 +691,11 @@ func (channel *Channel) deleteWithTx(tx *gorm.DB) error {
 		return err
 	}
 	if err := deleteAbilitiesWithTx(tx, channel.Id); err != nil {
+		return err
+	}
+	// Override rows would otherwise outlive their channel forever: the admin
+	// endpoints resolve the channel first and 404, so nothing else clears them.
+	if err := tx.Where("channel_id = ?", channel.Id).Delete(&ChannelModelRouting{}).Error; err != nil {
 		return err
 	}
 	// The channel row is already gone, so this sync deletes its route rows: a

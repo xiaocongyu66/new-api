@@ -32,6 +32,10 @@ interface NumericSpinnerInputProps {
   disabled?: boolean
   className?: string
   label?: string
+  // Accessible name for the value control. Do not reach for a wrapping <label>:
+  // the label would bind to the first labelable descendant (the minus button)
+  // and a click on the label text would silently decrement the value.
+  ariaLabel?: string
   variant?: 'spinner' | 'plain' | 'bare'
 }
 
@@ -45,6 +49,7 @@ export function NumericSpinnerInput({
   disabled = false,
   className,
   label,
+  ariaLabel,
   variant = 'spinner',
 }: NumericSpinnerInputProps) {
   const [localValue, setLocalValue] = useState(String(value ?? 0))
@@ -143,6 +148,7 @@ export function NumericSpinnerInput({
         type='button'
         onClick={handleStartEdit}
         disabled={disabled}
+        aria-label={ariaLabel}
         title={localValue}
         className={cn(
           'h-7 w-full cursor-text truncate bg-transparent px-1 text-center font-mono text-xs tabular-nums',
@@ -160,6 +166,7 @@ export function NumericSpinnerInput({
       <input
         type='text'
         inputMode='numeric'
+        aria-label={ariaLabel}
         value={localValue}
         disabled={disabled}
         onChange={(e) => {
@@ -181,7 +188,7 @@ export function NumericSpinnerInput({
   }
 
   return (
-    <div className={cn('inline-flex items-center', className)}>
+    <div className={cn('relative inline-flex items-center', className)}>
       {label && (
         <Label className='text-muted-foreground mr-1.5 text-xs'>{label}</Label>
       )}
@@ -217,6 +224,7 @@ export function NumericSpinnerInput({
           <input
             ref={inputRef}
             type='text'
+            aria-label={ariaLabel}
             value={localValue}
             onChange={handleInputChange}
             onBlur={commitValue}
@@ -229,6 +237,7 @@ export function NumericSpinnerInput({
             type='button'
             onClick={handleStartEdit}
             disabled={disabled}
+            aria-label={ariaLabel}
             title={localValue}
             className={cn(
               'h-7 w-12 shrink-0 cursor-text truncate px-0 text-center font-mono text-xs tabular-nums',

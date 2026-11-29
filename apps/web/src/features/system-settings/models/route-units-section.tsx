@@ -142,7 +142,13 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
           aliases.map((alias) => getRouteUnits(alias.alias)),
         );
         if (!cancelled) {
-          setRouteUnits(responses.flatMap((response) => response.items));
+          const items = responses.flatMap((response) => response.items);
+          setRouteUnits(items);
+          // The debounce rollback rolls back to the last server-confirmed
+          // value, so the confirmed set must refresh with every load.
+          confirmedWeights.current = new Map(
+            items.map((unit) => [unit.id, unit.static_weight]),
+          );
         }
       } catch (error) {
         if (!cancelled) {
@@ -379,6 +385,10 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
   };
   const debounceTimers = useRef<Map<number, NodeJS.Timeout>>(new Map());
   const pendingWeights = useRef<Map<number, number>>(new Map());
+  // Last server-confirmed weight per unit: the rollback baseline for the
+  // debounced weight save. allUnitsById already reflects optimistic edits, so
+  // it cannot tell a failed PUT what the server last accepted.
+  const confirmedWeights = useRef<Map<number, number>>(new Map());
 
   const handlePriorityChange = async (unit: RouteUnitView, newPriority: number) => {
     const original = unit.model_priority;
@@ -440,14 +450,17 @@ export function RouteUnitsSection({}: RouteUnitsSectionProps) {
       setSavingIds((prev) => new Set(prev).add(id));
       try {
         await updateRouteUnit(id, { static_weight: newWeight });
+        confirmedWeights.current.set(id, newWeight);
         toast.success(t("Weight updated successfully"));
       } catch (error) {
-        // Rollback only the affected row using captured original weight
-        setRouteUnits((prev) =>
-          prev.map((u) =>
-            u.id === id ? { ...u, static_weight: originalWeight } : u,
-          ),
-        );
+        // Roll back only when no newer edit is pending for this unit; a newer
+        // pending edit owns the row until its own PUT resolves.
+        if (!pendingWeights.current.has(id)) {
+          const confirmed = confirmedWeights.current.get(id) ?? originalWeight;
+          setRouteUnits((prev) =>
+            prev.map((u) => (u.id === id ? { ...u, static_weight: confirmed } : u)),
+          );
+        }
         toast.error(t("Failed to update weight"));
         console.error(error);
       } finally {

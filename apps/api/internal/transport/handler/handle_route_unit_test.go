@@ -231,7 +231,7 @@ func TestRouteUnit_Update_WeightUpperBoundPasses(t *testing.T) {
 	db := setupRouteUnitTestDB(t)
 	seedRouteUnit(t, db, 1, "gpt-4", 100, 3, true)
 
-	rec := serveRouteUnit(t, newRouteUnitUpdateRequest(`{"static_weight":1000000000}`, 1))
+	rec := serveRouteUnit(t, newRouteUnitUpdateRequest(`{"static_weight":1000000}`, 1))
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	var resp struct {
@@ -240,14 +240,14 @@ func TestRouteUnit_Update_WeightUpperBoundPasses(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	require.True(t, resp.Success)
-	assert.Equal(t, 1000000000, resp.Data.StaticWeight)
+	assert.Equal(t, 1000000, resp.Data.StaticWeight)
 }
 
 func TestRouteUnit_Update_WeightUpperBoundExceeded(t *testing.T) {
 	db := setupRouteUnitTestDB(t)
 	seedRouteUnit(t, db, 1, "gpt-4", 100, 3, true)
 
-	rec := serveRouteUnit(t, newRouteUnitUpdateRequest(`{"static_weight":1000000001}`, 1))
+	rec := serveRouteUnit(t, newRouteUnitUpdateRequest(`{"static_weight":1000001}`, 1))
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	var resp struct {
@@ -256,7 +256,7 @@ func TestRouteUnit_Update_WeightUpperBoundExceeded(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	assert.False(t, resp.Success)
-	assert.Contains(t, resp.Message, "1000000000")
+	assert.Contains(t, resp.Message, "1000000")
 }
 
 func TestRouteUnit_Update_WeightNegativeZeroValid(t *testing.T) {

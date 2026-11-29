@@ -242,6 +242,7 @@ function ChannelCardComponent({
           setOpen('update-channel')
         }}
         onKeyDown={(event) => {
+          if (event.defaultPrevented) return
           if (event.key !== 'Enter' && event.key !== ' ') return
           // Same guard as the click path: a focused inner control keeps its
           // own Enter/Space behavior instead of also opening the editor.
@@ -313,40 +314,43 @@ function ChannelCardComponent({
         {/* 24h request aggregate */}
         {requestStat && (
           <div className='ml-3 mr-12 mt-2 grid grid-cols-3 divide-x divide-y overflow-hidden rounded-md border bg-muted/20'>
-            {statCells.map((cell) => (
-              <div
-                key={cell.label}
-                className={cn(
-                  'min-w-0 px-2 py-1.5',
-                  cell.label === t('Remaining') && 'cursor-pointer hover:bg-muted/50'
-                )}
-                title={cell.label === t('Remaining') ? t('Click to update balance') : undefined}
-                onClick={async (event) => {
-                  if (cell.label !== t('Remaining:')) return
-                  event.stopPropagation()
-                  try {
-                    await handleUpdateChannelBalance(channel.id, queryClient)
-                  } catch (err) {
-                    toast.error(err instanceof Error ? err.message : t('Failed to update balance'))
-                  }
-                }}
-              >
+            {statCells.map((cell) => {
+              const isRemaining = cell.label === t('Remaining')
+              return (
                 <div
-                  className='text-muted-foreground/80 truncate text-[10px]'
-                  title={cell.label}
-                >
-                  {cell.label}
-                </div>
-                <div
+                  key={cell.label}
                   className={cn(
-                    'truncate text-xs font-medium tabular-nums',
-                    cell.tone
+                    'min-w-0 px-2 py-1.5',
+                    isRemaining && 'cursor-pointer hover:bg-muted/50'
                   )}
+                  title={isRemaining ? t('Click to update balance') : undefined}
+                  onClick={async (event) => {
+                    if (!isRemaining) return
+                    event.stopPropagation()
+                    try {
+                      await handleUpdateChannelBalance(channel.id, queryClient)
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : t('Failed to update balance'))
+                    }
+                  }}
                 >
-                  {cell.value}
+                  <div
+                    className='text-muted-foreground/80 truncate text-[10px]'
+                    title={cell.label}
+                  >
+                    {cell.label}
+                  </div>
+                  <div
+                    className={cn(
+                      'truncate text-xs font-medium tabular-nums',
+                      cell.tone
+                    )}
+                  >
+                    {cell.value}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
 
@@ -435,8 +439,13 @@ function ChannelCardComponent({
 
         {/* Footer: Used / Remaining / Priority / Weight. Priority and Weight
             are editable here instead of in the edit drawer; model chips above
-            open per-model overrides through the same footer. */}
-        <ChannelRoutingFooter channelId={channel.id} />
+            open per-model overrides through the same footer. A NULL channel
+            weight reads as the route seed default (100). */}
+        <ChannelRoutingFooter
+          channelId={channel.id}
+          priority={channel.priority ?? 0}
+          weight={channel.weight ?? 100}
+        />
       </div>
       <ModelRoutingDialog
         channelId={channel.id}

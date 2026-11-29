@@ -159,13 +159,14 @@ func TestMigrateCarriesTunedChannelWeightOntoRoutes(t *testing.T) {
 	require.NoError(t, seed.Exec("CREATE INDEX idx_abilities_weight ON abilities(weight)").Error)
 	require.NoError(t, seed.Exec("CREATE INDEX idx_abilities_priority ON abilities(priority)").Error)
 
-	// The operator tuned this channel to weight 25; channel 4202 was left alone.
+	// The operator tuned this channel to weight 25; channel 4202 was left alone
+	// (NULL weight = never tuned, the legacy schema's "unset").
 	require.NoError(t, seed.Exec(
 		"INSERT INTO channels (id, `key`, models, `group`, status, weight, priority) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		4201, "sk-tuned", "model-a", "default", common.ChannelStatusEnabled, 25, 3).Error)
 	require.NoError(t, seed.Exec(
 		"INSERT INTO channels (id, `key`, models, `group`, status, weight, priority) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		4202, "sk-default", "model-a", "default", common.ChannelStatusEnabled, 0, 0).Error)
+		4202, "sk-default", "model-a", "default", common.ChannelStatusEnabled, nil, 0).Error)
 	require.NoError(t, seed.Exec(
 		"INSERT INTO abilities (`group`, model, channel_id, enabled, weight, priority) VALUES (?, ?, ?, ?, ?, ?)",
 		"default", "model-a", 4201, true, 25, 3).Error)

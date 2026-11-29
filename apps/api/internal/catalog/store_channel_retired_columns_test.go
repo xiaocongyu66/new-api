@@ -12,12 +12,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// withRetiredColumnDB installs a database migrated from the current structs,
-// which no longer declare channels.weight. That is exactly the schema a migrated
-// deployment runs: DropLegacySchedulingColumns removes the legacy weight columns
-// (channels.weight plus the two abilities columns), so any query still ordering
-// by one fails with "no such column". channels.priority is declared again by the
-// struct, so AutoMigrate owns it here just as it does in production.
+// withRetiredColumnDB installs a database migrated from the current structs.
+// The retirement removes only the two abilities columns, so any query still
+// ordering by one fails with "no such column". channels.priority and
+// channels.weight are declared again by the struct, so AutoMigrate owns them
+// here just as it does in production.
 func withRetiredColumnDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
@@ -29,7 +28,7 @@ func withRetiredColumnDB(t *testing.T) *gorm.DB {
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&Channel{}, &Ability{}, &ChannelModelRoute{}))
+	require.NoError(t, db.AutoMigrate(&Channel{}, &Ability{}, &ChannelModelRoute{}, &ChannelModelRouting{}))
 	dbx.DB = db
 
 	t.Cleanup(func() {

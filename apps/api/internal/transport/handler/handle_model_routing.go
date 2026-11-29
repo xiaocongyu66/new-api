@@ -79,8 +79,9 @@ func GetModelRouting(c contract.Context) {
 	common.ApiSuccess(c, resp)
 }
 
-// UpdateModelRouting saves one (channel, model) override and re-syncs the
-// channel's route units so the new weight lands on every key of that model.
+// UpdateModelRouting saves one (channel, model) override. A nil field keeps the
+// stored value; when the weight is part of the request it is written through to
+// every route unit of that model in the same transaction.
 func UpdateModelRouting(c contract.Context) {
 	var req modelRoutingUpdateRequest
 	if err := c.BindJSON(&req); err != nil {
@@ -95,20 +96,13 @@ func UpdateModelRouting(c contract.Context) {
 		common.ApiErrorMsg(c, "priority or weight is required")
 		return
 	}
-	if err := channelpkg.SetModelRoutingOverride(req.ChannelId, req.Model, req.Priority, req.Weight); err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	// Write the effective weight through to the route units: the selector reads
-	// static_weight, so an override must reach every key of this model.
-	ch, err := channelpkg.GetChannelById(req.ChannelId, true)
-	if err != nil || ch == nil {
+	// Preserve the pre-merge contract: an override for a missing channel is a
+	// bad request, not a row that can never be resolved.
+	if _, err := channelpkg.GetChannelById(req.ChannelId, true); err != nil {
 		common.ApiErrorMsg(c, "channel not found")
 		return
 	}
-	override := channelpkg.ChannelModelRouting{ChannelId: req.ChannelId, Model: req.Model, Priority: req.Priority, Weight: req.Weight}
-	_, effectiveWeight := channelpkg.EffectiveModelRouting(ch, &override, channelpkg.DefaultRouteStaticWeight)
-	if err := channelpkg.SyncModelRoutingWeights(req.ChannelId, req.Model, effectiveWeight); err != nil {
+	if err := channelpkg.SaveModelRoutingOverride(req.ChannelId, req.Model, req.Priority, req.Weight); err != nil {
 		common.ApiError(c, err)
 		return
 	}
@@ -116,7 +110,9 @@ func UpdateModelRouting(c contract.Context) {
 	common.ApiSuccess(c, common.H{"success": true})
 }
 
-// DeleteModelRouting removes one override, restoring the channel defaults.
+// DeleteModelRouting removes one override, restoring the channel defaults. The
+// inherited weight is resolved from the channel before the transaction so the
+// override row and its route units are cleared atomically together.
 func DeleteModelRouting(c contract.Context) {
 	channelID, err := strconv.Atoi(c.Query("channel_id"))
 	if err != nil || channelID <= 0 {
@@ -128,17 +124,13 @@ func DeleteModelRouting(c contract.Context) {
 		common.ApiErrorMsg(c, "model is required")
 		return
 	}
-	if err := channelpkg.DeleteModelRoutingOverride(channelID, model); err != nil {
-		common.ApiError(c, err)
-		return
-	}
 	ch, err := channelpkg.GetChannelById(channelID, true)
 	if err != nil || ch == nil {
 		common.ApiErrorMsg(c, "channel not found")
 		return
 	}
 	_, inherited := channelpkg.EffectiveModelRouting(ch, nil, channelpkg.DefaultRouteStaticWeight)
-	if err := channelpkg.SyncModelRoutingWeights(channelID, model, inherited); err != nil {
+	if err := channelpkg.ClearModelRoutingOverride(channelID, model, inherited); err != nil {
 		common.ApiError(c, err)
 		return
 	}

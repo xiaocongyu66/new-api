@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { updateChannel } from '../api'
-import {
-  getModelRouting,
-  type ModelRoutingResponse,
-} from '../api-model-routing'
 import { channelsQueryKeys } from '../lib'
 import { NumericSpinnerInput } from './numeric-spinner-input'
 
@@ -15,42 +12,45 @@ import { NumericSpinnerInput } from './numeric-spinner-input'
  * weight are edited here (not in the edit drawer). Used / Remaining live in
  * the card's stats grid above.
  *
+ * The values come in as props from the channel row: fetching them per card
+ * would mean one model-routing request per card on the channels page.
+ * Saving invalidates the channel list, so the props refresh through the
+ * normal query flow.
+ *
  * Model chips open per-model overrides: a NULL override means "inherit the
  * channel default", an explicit value overrides it for that model only.
  */
-export function ChannelRoutingFooter({ channelId }: { channelId: number }) {
+export function ChannelRoutingFooter({
+  channelId,
+  priority,
+  weight,
+}: {
+  channelId: number
+  priority: number
+  weight: number
+}) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [routing, setRouting] = useState<ModelRoutingResponse | null>(null)
   const [busy, setBusy] = useState(false)
-
-  const load = useCallback(async () => {
-    try {
-      setRouting(await getModelRouting(channelId))
-    } catch {
-      setRouting(null)
-    }
-  }, [channelId])
-  useEffect(() => { void load() }, [load])
-
-  const refresh = async () => {
-    await load()
-    await queryClient.invalidateQueries({ queryKey: channelsQueryKeys.all })
-  }
+  // A failed PUT leaves the props untouched (the server rejected the change),
+  // so the spinner's prop-sync effect never fires and the rejected value stays
+  // on screen. Bumping the key remounts the spinner back to the prop value.
+  const [failedSave, setFailedSave] = useState(0)
 
   const saveChannel = async (field: 'priority' | 'weight', value: number) => {
     setBusy(true)
     try {
       await updateChannel(channelId, { [field]: value })
-      await refresh()
+      await queryClient.invalidateQueries({ queryKey: channelsQueryKeys.all })
+    } catch (error) {
+      setFailedSave((n) => n + 1)
+      toast.error(
+        error instanceof Error ? error.message : t('Failed to update routing')
+      )
     } finally {
       setBusy(false)
     }
   }
-
-
-  const priority = routing?.priority ?? 0
-  const weight = routing?.weight ?? 0
 
   return (
     <div
@@ -60,26 +60,30 @@ export function ChannelRoutingFooter({ channelId }: { channelId: number }) {
     >
       {/* Equal columns with a centered divider and padding on both sides. */}
       <div className='grid grid-cols-2 divide-x divide-border/60'>
-        <label className='flex min-w-0 items-center justify-between gap-0.5 pr-2'>
+        <div className='flex min-w-0 items-center justify-between gap-0.5 pr-2'>
           <span className='text-muted-foreground min-w-0 truncate text-[10px]'>{t('Priority')}</span>
           <NumericSpinnerInput
+            key={`priority-${failedSave}`}
+            ariaLabel={t('Priority')}
             value={priority}
             onChange={(v) => void saveChannel('priority', v)}
             min={0}
-            disabled={busy || !routing}
+            disabled={busy}
             className='w-[98px] shrink-0'
           />
-        </label>
-        <label className='flex min-w-0 items-center justify-between gap-0.5 pl-2'>
+        </div>
+        <div className='flex min-w-0 items-center justify-between gap-0.5 pl-2'>
           <span className='text-muted-foreground min-w-0 truncate text-[10px]'>{t('Weight')}</span>
           <NumericSpinnerInput
+            key={`weight-${failedSave}`}
+            ariaLabel={t('Weight')}
             value={weight}
             onChange={(v) => void saveChannel('weight', v)}
             min={0}
-            disabled={busy || !routing}
+            disabled={busy}
             className='w-[98px] shrink-0'
           />
-        </label>
+        </div>
       </div>
 
     </div>

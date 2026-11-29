@@ -156,15 +156,24 @@ type modelPriorityKey struct {
 // default. Nil override = inherit; the upstream model spelling is checked too
 // so a model_mapping alias still picks up its override.
 func resolveRoutePriority(channelID int, alias, upstream string, channelDefault int64, overrides map[modelPriorityKey]int64) int64 {
-	if p, ok := overrides[modelPriorityKey{channelId: channelID, model: alias}]; ok {
+	if p, ok := lookupRoutePriority(overrides, channelID, alias, upstream); ok {
 		return p
+	}
+	return channelDefault
+}
+
+// lookupRoutePriority reports the explicit (channel, model) priority override,
+// checking the public alias first and the upstream model spelling second.
+func lookupRoutePriority(overrides map[modelPriorityKey]int64, channelID int, alias, upstream string) (int64, bool) {
+	if p, ok := overrides[modelPriorityKey{channelId: channelID, model: alias}]; ok {
+		return p, true
 	}
 	if upstream != "" && upstream != alias {
 		if p, ok := overrides[modelPriorityKey{channelId: channelID, model: upstream}]; ok {
-			return p
+			return p, true
 		}
 	}
-	return channelDefault
+	return 0, false
 }
 
 // channelPriorityFromSnapshot reads one channel's scheduling tier from the
