@@ -20,8 +20,8 @@ import { Info, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 
 export type GroupPricingRowFields = {
   name: string
@@ -43,9 +43,10 @@ type GroupPricingRowEditorProps = {
 }
 
 /**
- * The editable fields of one pricing-group row. Shared by the mobile card and
- * the desktop table columns so a field added in one place cannot be forgotten
- * in the other.
+ * One pricing-group row as a compact list card: name + actions on the first
+ * line, ratio fields and the selectable toggle on the lines below. Shared by
+ * the mobile list and (via the fields) the desktop table so a field added in
+ * one place cannot be forgotten in the other.
  */
 export function GroupPricingRowFieldsEditor({
   row,
@@ -57,30 +58,33 @@ export function GroupPricingRowFieldsEditor({
   const { t } = useTranslation()
 
   return (
-    <>
-      <Input
-        value={row.name}
-        onChange={(event) => onChange('name', event.target.value)}
-        aria-invalid={duplicate}
-        className='flex-1'
-      />
-      <Button
-        variant='ghost'
-        size='icon-sm'
-        onClick={onShowDetail}
-        disabled={!row.name.trim()}
-        aria-label={t('Details')}
-      >
-        <Info className='h-4 w-4' />
-      </Button>
-      <Button
-        variant='ghost'
-        size='icon-sm'
-        onClick={onRemove}
-        aria-label={t('Delete')}
-      >
-        <Trash2 className='h-4 w-4' />
-      </Button>
+    <div className='space-y-3'>
+      <div className='flex items-center gap-2'>
+        <Input
+          value={row.name}
+          onChange={(event) => onChange('name', event.target.value)}
+          aria-invalid={duplicate}
+          className='min-w-0 flex-1 font-medium'
+        />
+        <Button
+          variant='ghost'
+          size='icon-sm'
+          onClick={onShowDetail}
+          disabled={!row.name.trim()}
+          aria-label={t('Details')}
+        >
+          <Info className='h-4 w-4' />
+        </Button>
+        <Button
+          variant='ghost'
+          size='icon-sm'
+          onClick={onRemove}
+          aria-label={t('Delete')}
+        >
+          <Trash2 className='h-4 w-4' />
+        </Button>
+      </div>
+
       <div className='grid grid-cols-2 gap-2'>
         <label className='space-y-1 text-xs'>
           <span className='text-muted-foreground'>{t('Ratio')}</span>
@@ -104,14 +108,17 @@ export function GroupPricingRowFieldsEditor({
           />
         </label>
       </div>
-      <label className='flex items-center justify-between text-xs'>
-        <span>{t('User selectable')}</span>
-        <Checkbox
+
+      <label className='flex items-center justify-between rounded-md bg-muted/40 px-2.5 py-1.5 text-xs'>
+        <span className='text-muted-foreground'>{t('User selectable')}</span>
+        <Switch
+          size='sm'
           checked={row.selectable}
           onCheckedChange={(checked) => onChange('selectable', checked === true)}
           aria-label={t('User selectable')}
         />
       </label>
+
       {row.selectable && (
         <Input
           value={row.description}
@@ -119,6 +126,6 @@ export function GroupPricingRowFieldsEditor({
           onChange={(event) => onChange('description', event.target.value)}
         />
       )}
-    </>
+    </div>
   )
 }

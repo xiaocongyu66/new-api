@@ -560,18 +560,14 @@ function GroupPricingTable({
                 </p>
               )}
               {rows.map((row) => (
-                <div key={row._id} className='space-y-2 rounded-lg border p-3'>
-                  <div className='flex items-start gap-2'>
-                    <GroupPricingRowFieldsEditor
-                      row={row}
-                      duplicate={duplicateNames.includes(row.name.trim())}
-                      onChange={(field, value) =>
-                        updateRow(row._id, field, value)
-                      }
-                      onShowDetail={() => onShowDetail(row.name.trim())}
-                      onRemove={() => removeRow(row._id)}
-                    />
-                  </div>
+                <div key={row._id} className='rounded-lg border p-3'>
+                  <GroupPricingRowFieldsEditor
+                    row={row}
+                    duplicate={duplicateNames.includes(row.name.trim())}
+                    onChange={(field, value) => updateRow(row._id, field, value)}
+                    onShowDetail={() => onShowDetail(row.name.trim())}
+                    onRemove={() => removeRow(row._id)}
+                  />
                 </div>
               ))}
             </div>
