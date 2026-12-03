@@ -18,12 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, Database, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Empty,
   EmptyDescription,
@@ -31,6 +29,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
+import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMediaQuery } from '@/hooks'
 import { toIntlLocale } from '@/i18n/languages'
@@ -40,17 +39,15 @@ import { formatQuota } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { getAllApiKeys } from '../api'
-import { API_KEY_STATUS, API_KEY_STATUSES, ERROR_MESSAGES } from '../constants'
+import { API_KEY_STATUS, ERROR_MESSAGES } from '../constants'
 import type { ApiKey } from '../types'
 import { ApiKeyActions } from './api-key-actions'
 import { ApiKeyGroupCell } from './api-key-group-cell'
 import { ApiKeyTimestampCell } from './api-key-timestamp-cell'
-import { ApiKeysBulkActions } from './api-keys-bulk-actions'
 import {
   ApiKeyCell,
   IpRestrictionsCell,
   ModelLimitsCell,
-  UnlimitedQuotaBadge,
 } from './api-keys-cells'
 import { useApiKeys } from './api-keys-provider'
 
@@ -83,6 +80,12 @@ function isDisabledApiKey(apiKey: ApiKey) {
   return apiKey.status !== API_KEY_STATUS.ENABLED
 }
 
+function getQuotaBarClass(remainingPercent: number): string {
+  if (remainingPercent <= 10) return 'bg-rose-500'
+  if (remainingPercent <= 30) return 'bg-amber-500'
+  return 'bg-emerald-500'
+}
+
 function ApiKeysListSkeleton() {
   return (
     <div className='divide-border overflow-hidden rounded-lg border'>
@@ -103,30 +106,31 @@ function ApiKeysListSkeleton() {
 type ApiKeyRowProps = {
   apiKey: ApiKey
   now: number
-  selected: boolean
   locale?: string
   groupRatios: Record<string, number | string>
   shouldReduceMotion: boolean
-  onToggle: (id: number, selected: boolean) => void
 }
 
 function ApiKeyRow({
   apiKey,
   now,
-  selected,
   locale,
   groupRatios,
   shouldReduceMotion,
-  onToggle,
 }: ApiKeyRowProps) {
   const { t } = useTranslation()
-  const statusConfig = API_KEY_STATUSES[apiKey.status]
   const total =
     (apiKey.used_quota_display ?? 0) + (apiKey.remain_quota_display ?? 0)
+  const remaining = apiKey.remain_quota_display ?? 0
+  const remainingPercent = total > 0 ? (remaining / total) * 100 : 0
+  const quotaBarClass = getQuotaBarClass(remainingPercent)
   const staleAccessThreshold = dayjs(now).subtract(3, 'month').valueOf()
   const isStaleAccess =
     apiKey.accessed_time > 0 &&
     apiKey.accessed_time * 1000 < staleAccessThreshold
+  const hasModelLimits = apiKey.model_limits_enabled && !!apiKey.model_limits
+  const hasIpRestriction = !!apiKey.allow_ips
+  const hasExpiry = apiKey.expired_time !== -1
 
   return (
     <li
@@ -134,27 +138,12 @@ function ApiKeyRow({
       data-api-key-name={apiKey.name}
       className={cn(
         'flex items-start gap-2 px-3 py-3 transition-colors',
-        selected && 'bg-muted/50',
         isDisabledApiKey(apiKey) && 'opacity-70'
       )}
     >
-      <Checkbox
-        checked={selected}
-        onCheckedChange={(value) => onToggle(apiKey.id, Boolean(value))}
-        aria-label={t('Select row')}
-        className='mt-1'
-      />
-
       <div className='min-w-0 flex-1 space-y-1.5'>
         <div className='flex flex-wrap items-center gap-2'>
           <span className='truncate text-sm font-semibold'>{apiKey.name}</span>
-          {statusConfig && (
-            <StatusBadge
-              label={t(statusConfig.label)}
-              variant={statusConfig.variant}
-              copyable={false}
-            />
-          )}
           <ApiKeyGroupCell
             group={apiKey.group ?? ''}
             ratio={groupRatios[apiKey.group ?? '']}
@@ -167,31 +156,35 @@ function ApiKeyRow({
           <ApiKeyCell apiKey={apiKey} />
         </div>
 
+        {!apiKey.unlimited_quota && total > 0 && (
+          <div className='flex max-w-md items-center gap-2'>
+            <Progress
+              value={remainingPercent}
+              className='h-1 flex-1'
+              indicatorClassName={cn('h-full transition-all', quotaBarClass)}
+            />
+            <span className='text-muted-foreground shrink-0 text-[11px] tabular-nums'>
+              {formatQuota(remaining)}
+              <span className='font-normal'>{' / '}</span>
+              {formatQuota(total)}
+            </span>
+          </div>
+        )}
+
         <div className='text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs'>
-          <span className='flex items-center gap-1.5'>
-            <span>{t('Quota')}</span>
-            {apiKey.unlimited_quota ? (
-              <UnlimitedQuotaBadge used={apiKey.used_quota_display ?? 0} />
-            ) : (
-              <span className='text-foreground font-medium tabular-nums'>
-                {formatQuota(apiKey.remain_quota_display ?? 0)}
-                <span className='text-muted-foreground font-normal'>
-                  {' / '}
-                  {formatQuota(total)}
-                </span>
-              </span>
-            )}
-          </span>
+          {hasModelLimits && (
+            <span className='flex items-center gap-1.5'>
+              <span>{t('Models')}</span>
+              <ModelLimitsCell apiKey={apiKey} />
+            </span>
+          )}
 
-          <span className='flex items-center gap-1.5'>
-            <span>{t('Models')}</span>
-            <ModelLimitsCell apiKey={apiKey} />
-          </span>
-
-          <span className='flex items-center gap-1.5'>
-            <span>{t('IP Restriction')}</span>
-            <IpRestrictionsCell apiKey={apiKey} />
-          </span>
+          {hasIpRestriction && (
+            <span className='flex items-center gap-1.5'>
+              <span>{t('IP Restriction')}</span>
+              <IpRestrictionsCell apiKey={apiKey} />
+            </span>
+          )}
 
           <span className='flex items-center gap-1.5'>
             <span>{t('Created')}</span>
@@ -217,11 +210,9 @@ function ApiKeyRow({
             />
           </span>
 
-          <span className='flex items-center gap-1.5'>
-            <span>{t('Expires')}</span>
-            {apiKey.expired_time === -1 ? (
-              <span>{t('Never')}</span>
-            ) : (
+          {hasExpiry && (
+            <span className='flex items-center gap-1.5'>
+              <span>{t('Expires')}</span>
               <ApiKeyTimestampCell
                 timestamp={apiKey.expired_time}
                 now={now}
@@ -233,8 +224,8 @@ function ApiKeyRow({
                     : 'text-muted-foreground'
                 }
               />
-            )}
-          </span>
+            </span>
+          )}
         </div>
       </div>
 
@@ -249,9 +240,6 @@ export function ApiKeysList() {
   const groupRatios = useGroupRatios()
   const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(
-    () => new Set()
-  )
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -274,35 +262,6 @@ export function ApiKeysList() {
   })
 
   const apiKeys = useMemo(() => data?.items ?? [], [data])
-  const selectedKeys = useMemo(
-    () => apiKeys.filter((apiKey) => selectedIds.has(apiKey.id)),
-    [apiKeys, selectedIds]
-  )
-
-  const handleToggle = useCallback((id: number, selected: boolean) => {
-    setSelectedIds((current) => {
-      const next = new Set(current)
-      if (selected) {
-        next.add(id)
-      } else {
-        next.delete(id)
-      }
-      return next
-    })
-  }, [])
-
-  const handleToggleAll = useCallback(
-    (selected: boolean) => {
-      setSelectedIds(
-        selected ? new Set(apiKeys.map((key) => key.id)) : new Set()
-      )
-    },
-    [apiKeys]
-  )
-
-  const clearSelection = useCallback(() => setSelectedIds(new Set()), [])
-  const allSelected = apiKeys.length > 0 && selectedIds.size === apiKeys.length
-  const someSelected = selectedIds.size > 0 && !allSelected
 
   if (isLoading) return <ApiKeysListSkeleton />
 
@@ -354,21 +313,11 @@ export function ApiKeysList() {
 
   return (
     <div className='flex min-h-0 flex-1 flex-col gap-2'>
-      <div className='flex items-center justify-between gap-3'>
-        <label className='text-muted-foreground flex items-center gap-2 text-xs'>
-          <Checkbox
-            checked={allSelected}
-            indeterminate={someSelected}
-            onCheckedChange={(value) => handleToggleAll(Boolean(value))}
-            aria-label={t('Select all')}
-          />
-          <span>
-            {t('Total')} {apiKeys.length}
-          </span>
-        </label>
+      <div className='text-muted-foreground flex items-center justify-between gap-3 text-xs'>
+        <span>
+          {t('Total')} {apiKeys.length}
+        </span>
       </div>
-
-      <ApiKeysBulkActions selected={selectedKeys} onClear={clearSelection} />
 
       <ul className='divide-border min-h-0 flex-1 divide-y overflow-auto rounded-lg border'>
         {apiKeys.map((apiKey) => (
@@ -376,11 +325,9 @@ export function ApiKeysList() {
             key={apiKey.id}
             apiKey={apiKey}
             now={now}
-            selected={selectedIds.has(apiKey.id)}
             locale={locale}
             groupRatios={groupRatios}
             shouldReduceMotion={shouldReduceMotion}
-            onToggle={handleToggle}
           />
         ))}
       </ul>

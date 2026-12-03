@@ -129,14 +129,6 @@ export async function deleteApiKey(id: number): Promise<ApiResponse> {
   return res.data
 }
 
-// Batch delete multiple API keys
-export async function batchDeleteApiKeys(
-  ids: number[]
-): Promise<ApiResponse<number>> {
-  const res = await api.post('/api/token/batch', { ids })
-  return res.data
-}
-
 // Update API key status (enable/disable)
 export async function updateApiKeyStatus(
   id: number,
@@ -151,15 +143,5 @@ export async function fetchTokenKey(
   id: number
 ): Promise<{ success: boolean; message?: string; data?: { key: string } }> {
   const res = await api.post(`/api/token/${id}/key`)
-  return res.data
-}
-
-// Batch fetch real (unmasked) keys for multiple tokens
-export async function fetchTokenKeysBatch(ids: number[]): Promise<{
-  success: boolean
-  message?: string
-  data?: { keys: Record<number, string> }
-}> {
-  const res = await api.post('/api/token/batch/keys', { ids })
   return res.data
 }

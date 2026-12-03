@@ -74,6 +74,8 @@ function buildKey(id: number, name: string): ApiKey {
     status: 1,
     remain_quota: 100,
     used_quota: 0,
+    remain_quota_display: 100,
+    used_quota_display: 0,
     unlimited_quota: false,
     expired_time: -1,
     created_time: 0,
@@ -217,6 +219,30 @@ describe('API key list renders every key without a pager', () => {
     assert.ok(
       container.textContent?.includes(`Total ${TOTAL_KEYS}`),
       'the list reports the total key count'
+    )
+
+    // 多选 checkbox 已移除：列表内不再有任何 checkbox。
+    assert.equal(container.querySelectorAll('[data-slot="checkbox"]').length, 0)
+
+    // 状态徽章已移除：行内不再渲染「启用」之类的状态文本。
+    assert.equal(container.textContent?.includes('Enabled'), false)
+
+    // 无限制的元信息默认隐藏；只有真的设了限制才出现。
+    assert.equal(container.textContent?.includes('Models'), false)
+    assert.equal(container.textContent?.includes('IP Restriction'), false)
+    assert.equal(container.textContent?.includes('Expires'), false)
+
+    // 额度以横条呈现，位于密钥胶囊下方。
+    const firstRow = container.querySelector('[data-api-key-id]')
+    assert.ok(firstRow, 'the first key row is rendered')
+    const progress = firstRow.querySelector('[data-slot="progress"]')
+    assert.ok(progress, 'the key row shows a quota bar')
+    const keyCell = firstRow.querySelector('button')
+    assert.ok(keyCell, 'the key row shows the key capsule')
+    assert.ok(
+      keyCell.compareDocumentPosition(progress) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      'the quota bar sits below the key capsule'
     )
 
     // 状态查询（状态栏、聊天预设）在列表渲染后异步落地，等它落定再收尾，

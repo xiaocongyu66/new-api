@@ -16,10 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ChevronDown, Copy, Server } from 'lucide-react'
-import { useCallback, useMemo } from 'react'
+import { Check, ChevronDown, Copy, Server } from 'lucide-react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -29,8 +28,8 @@ import {
 } from '@/components/ui/popover'
 import type { SystemStatus } from '@/features/auth/types'
 import { useApiInfo } from '@/features/dashboard/hooks/use-status-data'
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useStatus } from '@/hooks/use-status'
-import { copyToClipboard } from '@/lib/copy-to-clipboard'
 
 type ResolvedEndpoint = {
   url: string
@@ -59,11 +58,14 @@ function joinRoute(base: string, route: string): string {
 /**
  * Lists every API address published by the console and the routes configured
  * for it, so the key page can show multiple URLs without taking list space.
+ * Each entry is a copy capsule: clicking it copies the URL, the icon turns
+ * green, and it falls back to the normal icon once the copy state resets.
  */
 export function ApiUrlsPopover() {
   const { t } = useTranslation()
   const { status } = useStatus()
   const { items } = useApiInfo()
+  const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
 
   const endpoints = useMemo<ResolvedEndpoint[]>(() => {
     const base = resolveServerAddress(status).replace(/\/+$/, '')
@@ -90,14 +92,6 @@ export function ApiUrlsPopover() {
     return resolved
   }, [items, status, t])
 
-  const handleCopy = useCallback(
-    async (url: string) => {
-      const ok = await copyToClipboard(url)
-      if (ok) toast.success(t('Copied'))
-    },
-    [t]
-  )
-
   return (
     <Popover>
       <PopoverTrigger
@@ -121,31 +115,41 @@ export function ApiUrlsPopover() {
         className='w-80 max-w-[calc(100vw-2rem)] p-2'
       >
         <div className='flex flex-col gap-1'>
-          {endpoints.map((endpoint) => (
-            <div
-              key={endpoint.url}
-              data-api-url={endpoint.url}
-              className='hover:bg-muted/60 flex items-start gap-2 rounded-md px-2 py-1.5'
-            >
-              <div className='min-w-0 flex-1'>
-                <div className='truncate font-mono text-xs'>{endpoint.url}</div>
-                {endpoint.description && (
-                  <div className='text-muted-foreground truncate text-[11px]'>
-                    {endpoint.description}
-                  </div>
-                )}
-              </div>
+          {endpoints.map((endpoint) => {
+            const isCopied = copiedText === endpoint.url
+
+            return (
               <Button
-                variant='ghost'
-                size='icon-sm'
-                onClick={() => void handleCopy(endpoint.url)}
-                aria-label={t('Copy to clipboard')}
-                className='shrink-0'
+                key={endpoint.url}
+                data-api-url={endpoint.url}
+                variant='outline'
+                size='sm'
+                onClick={() => void copyToClipboard(endpoint.url)}
+                aria-label={
+                  isCopied
+                    ? t('Copied')
+                    : `${t('Copy to clipboard')}: ${endpoint.url}`
+                }
+                className='h-auto min-h-8 w-full justify-start gap-2 rounded-lg py-1.5 pr-2 pl-2.5'
               >
-                <Copy />
+                <span className='flex min-w-0 flex-col items-start'>
+                  <span className='truncate font-mono text-xs'>
+                    {endpoint.url}
+                  </span>
+                  {endpoint.description && (
+                    <span className='text-muted-foreground truncate text-[11px]'>
+                      {endpoint.description}
+                    </span>
+                  )}
+                </span>
+                {isCopied ? (
+                  <Check className='text-success' data-icon='inline-end' />
+                ) : (
+                  <Copy data-icon='inline-end' />
+                )}
               </Button>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </PopoverContent>
     </Popover>

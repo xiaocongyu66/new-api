@@ -31,6 +31,7 @@ const { createInstance } = await import('i18next')
 const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { QueryClient, QueryClientProvider } =
   await import('@tanstack/react-query')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
 const { api } = await import('@/lib/api')
 const { ApiUrlsPopover } = await import('../api-urls-popover')
 
@@ -42,9 +43,26 @@ await i18n.use(initReactI18next).init({
       translation: {
         'API Addresses': 'API Addresses',
         'Copy to clipboard': 'Copy to clipboard',
+        'Copied!': 'Copied!',
         Default: 'Default',
-        Copied: 'Copied',
       },
+    },
+  },
+})
+
+// happy-dom 的 clipboard 没有 writeText，复制需要边界替身；替身记录写入内容，
+// 断言因此落在用户可见契约上（点胶囊复制的是完整地址）。
+const clipboardWrites: string[] = []
+const originalClipboard = Object.getOwnPropertyDescriptor(
+  globalThis.navigator,
+  'clipboard'
+)
+Object.defineProperty(globalThis.navigator, 'clipboard', {
+  configurable: true,
+  value: {
+    writeText: (text: string) => {
+      clipboardWrites.push(text)
+      return Promise.resolve()
     },
   },
 })
@@ -95,7 +113,7 @@ async function waitForCondition(
   condition: () => boolean,
   failureMessage: string
 ): Promise<void> {
-  const deadline = Date.now() + 2000
+  const deadline = Date.now() + 5000
   while (Date.now() < deadline) {
     if (condition()) return
     await act(async () => {
@@ -113,7 +131,12 @@ function getTrigger(): HTMLButtonElement {
   return trigger
 }
 
+function getEndpointCapsules(): HTMLButtonElement[] {
+  return [...document.querySelectorAll<HTMLButtonElement>('[data-api-url]')]
+}
+
 beforeEach(async () => {
+  clipboardWrites.length = 0
   apiClient.get = async (url: string) => {
     if (url === '/api/status') return { data: statusPayload }
     throw new Error(`Unexpected GET ${url}`)
@@ -132,6 +155,9 @@ afterEach(async () => {
 
 afterAll(async () => {
   apiClient.get = originalGet
+  if (originalClipboard) {
+    Object.defineProperty(globalThis.navigator, 'clipboard', originalClipboard)
+  }
   await resetSharedDomWindow()
 })
 
@@ -143,7 +169,9 @@ describe('API address popover lists every configured URL', () => {
       root.render(
         <QueryClientProvider client={queryClient}>
           <I18nextProvider i18n={i18n}>
-            <ApiUrlsPopover />
+            <TooltipProvider>
+              <ApiUrlsPopover />
+            </TooltipProvider>
           </I18nextProvider>
         </QueryClientProvider>
       )
@@ -163,13 +191,12 @@ describe('API address popover lists every configured URL', () => {
 
     await act(async () =>
       waitForCondition(
-        () => document.querySelectorAll('[data-api-url]').length === 3,
+        () => getEndpointCapsules().length === 3,
         'the popover did not list every endpoint'
       )
     )
 
-    const urls = Array.from(
-      document.querySelectorAll('[data-api-url]'),
+    const urls = getEndpointCapsules().map(
       (node) => node.getAttribute('data-api-url') ?? ''
     )
     assert.deepEqual(urls, [
@@ -180,6 +207,63 @@ describe('API address popover lists every configured URL', () => {
     assert.ok(
       container.textContent?.includes('API Addresses'),
       'the trigger keeps its label'
+    )
+  })
+
+  test('clicking an address copies it and shows the copied state', async () => {
+    const { root, queryClient } = mountPopover()
+
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <I18nextProvider i18n={i18n}>
+            <TooltipProvider>
+              <ApiUrlsPopover />
+            </TooltipProvider>
+          </I18nextProvider>
+        </QueryClientProvider>
+      )
+    )
+
+    await act(async () =>
+      waitForCondition(
+        () => getTrigger().textContent?.includes('3') === true,
+        'the trigger did not report the resolved endpoint count'
+      )
+    )
+
+    await act(async () => {
+      getTrigger().click()
+    })
+
+    await act(async () =>
+      waitForCondition(
+        () => getEndpointCapsules().length === 3,
+        'the popover did not list every endpoint'
+      )
+    )
+
+    const target = getEndpointCapsules()[1]
+    await act(async () => {
+      target.click()
+    })
+
+    await act(async () =>
+      waitForCondition(
+        () => clipboardWrites.length === 1,
+        'clicking the capsule did not copy the address'
+      )
+    )
+
+    assert.equal(clipboardWrites[0], 'https://api.example.com/v1')
+    assert.equal(
+      target.getAttribute('aria-label'),
+      'Copied',
+      'the capsule reports the copied state'
+    )
+    assert.ok(
+      target.querySelector('svg')?.classList.contains('text-success'),
+      'the copy icon turns green after copying'
     )
   })
 })
