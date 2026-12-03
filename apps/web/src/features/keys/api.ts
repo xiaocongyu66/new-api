@@ -21,9 +21,9 @@ import { api } from '@/lib/api'
 import type {
   ApiKey,
   ApiResponse,
+  GetAllApiKeysResponse,
   GetApiKeysParams,
   GetApiKeysResponse,
-  SearchApiKeysParams,
   ApiKeyFormData,
   TokenAutoGroupsConfig,
 } from './types'
@@ -41,18 +41,56 @@ export async function getApiKeys(
   return res.data
 }
 
-// Search API keys by keyword or token (with pagination)
-export async function searchApiKeys(
-  params: SearchApiKeysParams
-): Promise<GetApiKeysResponse> {
-  const { keyword = '', token = '', p, size } = params
-  const queryParams = new URLSearchParams()
-  if (keyword) queryParams.set('keyword', keyword)
-  if (token) queryParams.set('token', token)
-  if (p != null) queryParams.set('p', String(p))
-  if (size != null) queryParams.set('size', String(size))
-  const res = await api.get(`/api/token/search?${queryParams.toString()}`)
-  return res.data
+const API_KEYS_PAGE_SIZE = 100
+const MAX_API_KEYS_PAGES = 200
+
+// Load every API key page so the key page can render the full list without a
+// pager. The server still paginates; this walks pages until the reported total
+// is reached or a page comes back short, deduplicating repeated ids. Beyond
+// 200 pages (20 000 keys) it reports failure instead of looping forever.
+export async function getAllApiKeys(): Promise<GetAllApiKeysResponse> {
+  const items: ApiKey[] = []
+  const seenIds = new Set<number>()
+  let expectedTotal: number | null = null
+
+  for (let page = 1; page <= MAX_API_KEYS_PAGES; page += 1) {
+    const result = await getApiKeys({ p: page, size: API_KEYS_PAGE_SIZE })
+    const pageItems = result.data?.items ?? []
+
+    if (!result.success || !result.data) {
+      return {
+        success: false,
+        message: result.message,
+        data: { items, total: items.length },
+      }
+    }
+
+    if (expectedTotal === null) expectedTotal = result.data.total
+    if (expectedTotal < 0) {
+      return {
+        success: false,
+        data: { items, total: items.length },
+      }
+    }
+
+    for (const item of pageItems) {
+      if (seenIds.has(item.id)) continue
+      seenIds.add(item.id)
+      items.push(item)
+    }
+
+    if (
+      items.length >= expectedTotal ||
+      pageItems.length < API_KEYS_PAGE_SIZE
+    ) {
+      return { success: true, data: { items, total: expectedTotal } }
+    }
+  }
+
+  return {
+    success: false,
+    data: { items, total: items.length },
+  }
 }
 
 // Get single API key by ID

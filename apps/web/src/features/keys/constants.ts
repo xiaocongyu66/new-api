@@ -59,13 +59,6 @@ export const API_KEY_STATUSES: Record<
   },
 } as const
 
-export const API_KEY_STATUS_OPTIONS = Object.values(API_KEY_STATUSES).map(
-  (config) => ({
-    label: config.label,
-    value: String(config.value),
-  })
-)
-
 // ============================================================================
 // Default Values
 // ============================================================================
@@ -79,7 +72,6 @@ export const DEFAULT_GROUP = '' as const
 export const ERROR_MESSAGES = {
   UNEXPECTED: 'An unexpected error occurred',
   LOAD_FAILED: 'Failed to load API keys',
-  SEARCH_FAILED: 'Failed to search API keys',
   CREATE_FAILED: 'Failed to create API key',
   UPDATE_FAILED: 'Failed to update API key',
   DELETE_FAILED: 'Failed to delete API key',
