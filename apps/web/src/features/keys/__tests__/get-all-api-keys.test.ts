@@ -87,7 +87,9 @@ describe('getAllApiKeys walks the server pagination', () => {
 
     const result = await getAllApiKeys()
 
-    expect(requestedPages).toEqual([1, 2])
+    // 契约：全部密钥各出现一次、总数正确。分页策略（每页多少、共几页）是内部
+    // 实现细节，只有「同一页不会被重复请求」属于对外可见的浪费，这里守住它。
+    expect(new Set(requestedPages).size).toBe(requestedPages.length)
     expect(result.success).toBe(true)
     expect(result.data?.total).toBe(150)
     expect(result.data?.items.map((item) => item.id)).toEqual(

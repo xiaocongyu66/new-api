@@ -32,9 +32,15 @@ import { useAuthStore } from '@/stores/auth-store'
 const SUMMARY_SPARKLINE_BUCKETS = 12
 const EMPTY_USAGE_TREND: QuotaDataItem[] = []
 
-type SummarySparklineKey = 'balance' | 'usage' | 'requests'
+type SummarySparklineKey = 'usage' | 'requests'
 
-export type SummaryMetricTone = 'accent-1' | 'accent-2' | 'accent-3'
+type SummaryMetricTone = 'accent-1' | 'accent-2' | 'accent-3'
+
+const SUMMARY_METRIC_TONES: SummaryMetricTone[] = [
+  'accent-1',
+  'accent-2',
+  'accent-3',
+]
 
 export interface SummaryMetricItem {
   key: string
@@ -71,7 +77,6 @@ function getBucketIndex(
 
 function buildSummarySparklines(
   data: QuotaDataItem[],
-  currentBalance: number,
   start: number,
   end: number
 ): Record<SummarySparklineKey, number[]> {
@@ -90,19 +95,7 @@ function buildSummarySparklines(
     requests[index] += Number(item.count) || 0
   }
 
-  let balance = currentBalance
-  const balanceTrend = Array.from(
-    { length: SUMMARY_SPARKLINE_BUCKETS },
-    () => 0
-  )
-
-  for (let index = SUMMARY_SPARKLINE_BUCKETS - 1; index >= 0; index--) {
-    balanceTrend[index] = Math.max(0, balance)
-    balance += usage[index]
-  }
-
   return {
-    balance: balanceTrend,
     usage,
     requests,
   }
@@ -117,7 +110,7 @@ function getSummarySparkline(
   return undefined
 }
 
-export function getRunwayDays(
+function getRunwayDays(
   remainQuota: number,
   recentUsage: number
 ): number | null {
@@ -163,12 +156,10 @@ export function useSummaryMetrics(): SummaryMetrics {
     () =>
       buildSummarySparklines(
         usageTrend,
-        remainQuota,
         summaryTimeRange.start_timestamp,
         summaryTimeRange.end_timestamp
       ),
     [
-      remainQuota,
       summaryTimeRange.end_timestamp,
       summaryTimeRange.start_timestamp,
       usageTrend,
@@ -203,19 +194,22 @@ export function useSummaryMetrics(): SummaryMetrics {
     currencyLabel,
   })
 
-  const tones: SummaryMetricTone[] = ['accent-1', 'accent-2', 'accent-3']
-  const items = configs.map((config, index) => ({
-    key: config.key,
-    title: config.title,
-    value: config.value,
-    description: config.description,
-    icon: config.icon,
-    tone: tones[index] ?? 'accent-3',
-    sparkline:
-      config.key === 'todayUsage'
-        ? sparklineData.usage
-        : getSummarySparkline(config.key, sparklineData),
-  }))
+  const items = useMemo(
+    () =>
+      configs.map((config, index) => ({
+        key: config.key,
+        title: config.title,
+        value: config.value,
+        description: config.description,
+        icon: config.icon,
+        tone: SUMMARY_METRIC_TONES[index] ?? 'accent-3',
+        sparkline:
+          config.key === 'todayUsage'
+            ? sparklineData.usage
+            : getSummarySparkline(config.key, sparklineData),
+      })),
+    [configs, sparklineData]
+  )
 
   return {
     items,

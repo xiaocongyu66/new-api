@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, Database, RefreshCw } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -105,13 +105,13 @@ function ApiKeysListSkeleton() {
 
 type ApiKeyRowProps = {
   apiKey: ApiKey
-  now: number
+  now?: number
   locale?: string
   groupRatios: Record<string, number | string>
   shouldReduceMotion: boolean
 }
 
-function ApiKeyRow({
+const ApiKeyRow = memo(function ApiKeyRow({
   apiKey,
   now,
   locale,
@@ -133,7 +133,7 @@ function ApiKeyRow({
       data-api-key-id={apiKey.id}
       data-api-key-name={apiKey.name}
       className={cn(
-        'flex items-start gap-2 px-3 py-3 transition-colors',
+        'content-auto flex items-start gap-2 px-3 py-3 transition-colors',
         isDisabledApiKey(apiKey) && 'opacity-70'
       )}
     >
@@ -186,7 +186,7 @@ function ApiKeyRow({
             {dayjs(apiKey.created_time * 1000).format('YYYY.MM.DD')}
           </span>
 
-          {hasExpiry && (
+          {hasExpiry && now !== undefined && (
             <span className='flex items-center gap-1.5'>
               <span>{t('Expires')}</span>
               <ApiKeyTimestampCell
@@ -194,11 +194,7 @@ function ApiKeyRow({
                 now={now}
                 locale={locale}
                 justNowLabel={t('Just now')}
-                className={
-                  apiKey.expired_time * 1000 < now
-                    ? 'text-destructive'
-                    : 'text-muted-foreground'
-                }
+                className='text-muted-foreground'
               />
             </span>
           )}
@@ -208,7 +204,7 @@ function ApiKeyRow({
       <ApiKeyActions apiKey={apiKey} />
     </li>
   )
-}
+})
 
 export function ApiKeysList() {
   const { t, i18n } = useTranslation()
@@ -216,6 +212,7 @@ export function ApiKeysList() {
   const groupRatios = useGroupRatios()
   const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  // 时钟只喂给有过期时间的行；其余行不因每 30 秒的 tick 重渲染。
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -300,7 +297,7 @@ export function ApiKeysList() {
           <ApiKeyRow
             key={apiKey.id}
             apiKey={apiKey}
-            now={now}
+            now={apiKey.expired_time !== -1 ? now : undefined}
             locale={locale}
             groupRatios={groupRatios}
             shouldReduceMotion={shouldReduceMotion}

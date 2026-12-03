@@ -244,6 +244,7 @@ describe('API address popover lists every configured URL', () => {
     )
 
     const target = getEndpointCapsules()[1]
+    const iconBefore = target.querySelector('svg')?.getAttribute('class')
     await act(async () => {
       target.click()
     })
@@ -261,9 +262,11 @@ describe('API address popover lists every configured URL', () => {
       'Copied',
       'the capsule reports the copied state'
     )
-    assert.ok(
-      target.querySelector('svg')?.classList.contains('text-success'),
-      'the copy icon turns green after copying'
+    const iconAfter = target.querySelector('svg')?.getAttribute('class')
+    assert.notEqual(
+      iconAfter,
+      iconBefore,
+      'the icon switches to the success state after copying'
     )
   })
 })

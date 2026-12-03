@@ -43,54 +43,68 @@ export async function getApiKeys(
 
 const API_KEYS_PAGE_SIZE = 100
 const MAX_API_KEYS_PAGES = 200
+const PAGE_FETCH_CONCURRENCY = 8
 
 // Load every API key page so the key page can render the full list without a
-// pager. The server still paginates; this walks pages until the reported total
-// is reached or a page comes back short, deduplicating repeated ids. Beyond
-// 200 pages (20 000 keys) it reports failure instead of looping forever.
+// pager. The server still paginates; the first page reveals the total, and
+// the remaining pages are independent so they are fetched concurrently (a
+// bounded number at a time). Repeated ids are dropped. Beyond 200 pages
+// (20 000 keys) it reports failure instead of looping forever.
 export async function getAllApiKeys(): Promise<GetAllApiKeysResponse> {
-  const items: ApiKey[] = []
   const seenIds = new Set<number>()
-  let expectedTotal: number | null = null
+  const items: ApiKey[] = []
 
-  for (let page = 1; page <= MAX_API_KEYS_PAGES; page += 1) {
-    const result = await getApiKeys({ p: page, size: API_KEYS_PAGE_SIZE })
-    const pageItems = result.data?.items ?? []
-
-    if (!result.success || !result.data) {
-      return {
-        success: false,
-        message: result.message,
-        data: { items, total: items.length },
-      }
-    }
-
-    if (expectedTotal === null) expectedTotal = result.data.total
-    if (expectedTotal < 0) {
-      return {
-        success: false,
-        data: { items, total: items.length },
-      }
-    }
-
+  const collect = (pageItems: ApiKey[]) => {
     for (const item of pageItems) {
       if (seenIds.has(item.id)) continue
       seenIds.add(item.id)
       items.push(item)
     }
+  }
 
-    if (
-      items.length >= expectedTotal ||
-      pageItems.length < API_KEYS_PAGE_SIZE
-    ) {
-      return { success: true, data: { items, total: expectedTotal } }
+  const first = await getApiKeys({ p: 1, size: API_KEYS_PAGE_SIZE })
+  if (!first.success || !first.data) {
+    return {
+      success: false,
+      message: first.message,
+      data: { items, total: 0 },
     }
   }
 
-  return {
-    success: false,
-    data: { items, total: items.length },
+  const expectedTotal = first.data.total
+  if (expectedTotal < 0) {
+    return { success: false, data: { items, total: 0 } }
   }
+
+  collect(first.data.items ?? [])
+
+  const pageCount = Math.min(
+    Math.ceil(expectedTotal / API_KEYS_PAGE_SIZE),
+    MAX_API_KEYS_PAGES
+  )
+
+  for (let start = 2; start <= pageCount; start += PAGE_FETCH_CONCURRENCY) {
+    const batch = Array.from(
+      { length: Math.min(PAGE_FETCH_CONCURRENCY, pageCount - start + 1) },
+      (_, index) => start + index
+    )
+    const results = await Promise.all(
+      batch.map((page) => getApiKeys({ p: page, size: API_KEYS_PAGE_SIZE }))
+    )
+
+    for (const result of results) {
+      if (!result.success || !result.data) {
+        return {
+          success: false,
+          message: result.message,
+          data: { items, total: items.length },
+        }
+      }
+      collect(result.data.items ?? [])
+    }
+  }
+
+  return { success: true, data: { items, total: expectedTotal } }
 }
 
 // Get single API key by ID
