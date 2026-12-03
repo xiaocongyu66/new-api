@@ -38,14 +38,16 @@ export function ApiKeys() {
       <SectionPageLayout fixedContent>
         <SectionPageLayout.Title>{t('Keys')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          <ApiKeysPrimaryButtons />
+          <div className='flex items-center gap-2'>
+            <ApiUrlsPopover />
+            <ApiKeysPrimaryButtons />
+          </div>
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
           <div className='flex min-h-0 flex-1 flex-col gap-3'>
             <SummaryMetricCards items={items} loading={loading} />
             <Card className='flex min-h-0 flex-1 flex-col gap-0 py-0'>
               <CardContent className='flex min-h-0 flex-1 flex-col gap-2 p-3 sm:p-4'>
-                <ApiUrlsPopover />
                 <ApiKeysList />
               </CardContent>
             </Card>

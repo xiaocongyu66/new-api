@@ -124,10 +124,6 @@ function ApiKeyRow({
   const remaining = apiKey.remain_quota_display ?? 0
   const remainingPercent = total > 0 ? (remaining / total) * 100 : 0
   const quotaBarClass = getQuotaBarClass(remainingPercent)
-  const staleAccessThreshold = dayjs(now).subtract(3, 'month').valueOf()
-  const isStaleAccess =
-    apiKey.accessed_time > 0 &&
-    apiKey.accessed_time * 1000 < staleAccessThreshold
   const hasModelLimits = apiKey.model_limits_enabled && !!apiKey.model_limits
   const hasIpRestriction = !!apiKey.allow_ips
   const hasExpiry = apiKey.expired_time !== -1
@@ -186,28 +182,8 @@ function ApiKeyRow({
             </span>
           )}
 
-          <span className='flex items-center gap-1.5'>
-            <span>{t('Created')}</span>
-            <ApiKeyTimestampCell
-              timestamp={apiKey.created_time}
-              now={now}
-              locale={locale}
-              justNowLabel={t('Just now')}
-              className='text-muted-foreground'
-            />
-          </span>
-
-          <span className='flex items-center gap-1.5'>
-            <span>{t('Last Used')}</span>
-            <ApiKeyTimestampCell
-              timestamp={apiKey.accessed_time}
-              now={now}
-              locale={locale}
-              justNowLabel={t('Just now')}
-              className={
-                isStaleAccess ? 'text-warning' : 'text-muted-foreground'
-              }
-            />
+          <span className='tabular-nums'>
+            {dayjs(apiKey.created_time * 1000).format('YYYY.MM.DD')}
           </span>
 
           {hasExpiry && (

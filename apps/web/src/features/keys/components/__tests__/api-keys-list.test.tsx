@@ -78,7 +78,7 @@ function buildKey(id: number, name: string): ApiKey {
     used_quota_display: 0,
     unlimited_quota: false,
     expired_time: -1,
-    created_time: 0,
+    created_time: 1767225600,
     accessed_time: 0,
     group: 'default',
     auto_groups: null,
@@ -231,6 +231,14 @@ describe('API key list renders every key without a pager', () => {
     assert.equal(container.textContent?.includes('Models'), false)
     assert.equal(container.textContent?.includes('IP Restriction'), false)
     assert.equal(container.textContent?.includes('Expires'), false)
+
+    // 创建时间只显示 yyyy.mm.dd 日期，不带「创建时间」标签；使用时间已删除。
+    assert.equal(container.textContent?.includes('Created'), false)
+    assert.equal(container.textContent?.includes('Last Used'), false)
+    assert.ok(
+      container.textContent?.includes('2026.01.01'),
+      'the creation date is rendered as yyyy.mm.dd'
+    )
 
     // 额度以横条呈现，位于密钥胶囊下方。
     const firstRow = container.querySelector('[data-api-key-id]')
