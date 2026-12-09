@@ -71,8 +71,6 @@ export function ApiUrlsPopover() {
       resolved.push({ url: trimmed, description })
     }
 
-    push(resolveServerAddress(status), t('Default'))
-
     // Each configured entry carries its own complete URL (the settings form
     // and the backend validator both require a full URL). Its route is a
     // display label such as a line name, so it must stay out of the URL that
@@ -81,6 +79,10 @@ export function ApiUrlsPopover() {
       if (!info?.url) continue
       push(info.url, info.description || info.route)
     }
+
+    // The bare server address is the weakest endpoint (it ignores every
+    // configured route), so it closes the list instead of heading it.
+    push(resolveServerAddress(status), t('Default'))
 
     return resolved
   }, [items, status, t])

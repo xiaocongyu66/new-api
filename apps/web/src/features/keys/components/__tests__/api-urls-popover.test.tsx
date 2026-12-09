@@ -200,9 +200,9 @@ describe('API address popover lists every configured URL', () => {
       (node) => node.getAttribute('data-api-url') ?? ''
     )
     assert.deepEqual(urls, [
-      'https://gateway.example.com',
       'https://api.example.com',
       'https://backup.example.com',
+      'https://gateway.example.com',
     ])
     assert.ok(
       container.textContent?.includes('API Addresses'),
@@ -256,7 +256,7 @@ describe('API address popover lists every configured URL', () => {
       )
     )
 
-    assert.equal(clipboardWrites[0], 'https://api.example.com')
+    assert.equal(clipboardWrites[0], 'https://backup.example.com')
     assert.equal(
       target.getAttribute('aria-label'),
       'Copied',
