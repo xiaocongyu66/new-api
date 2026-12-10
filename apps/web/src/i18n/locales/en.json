@@ -6676,6 +6676,16 @@
     "Accounts are keyed by upstream host. Channels pointing to the same host reuse these credentials for probes and usage sync.": "Accounts are keyed by upstream host. Channels pointing to the same host reuse these credentials for probes and usage sync.",
     "Disabled accounts stay in the list but are skipped by probes and usage sync.": "Disabled accounts stay in the list but are skipped by probes and usage sync.",
     "Host: {{host}} — derived from the base URL and normalized by the server.": "Host: {{host}} — derived from the base URL and normalized by the server.",
-    "The host is derived from the base URL and normalized by the server.": "The host is derived from the base URL and normalized by the server."
+    "The host is derived from the base URL and normalized by the server.": "The host is derived from the base URL and normalized by the server.",
+    "Upstream group ID or name": "Upstream group ID or name",
+    "Upstream group used for pricing and passive monitoring. Use the group ID for sub2api and JK, or the group name for new-api.": "Upstream group used for pricing and passive monitoring. Use the group ID for sub2api and JK, or the group name for new-api.",
+    "Passive observations": "Passive observations",
+    "Observed at": "Observed at",
+    "Collected at": "Collected at",
+    "Upstream model statistics": "Upstream model statistics",
+    "Upstream group statistics": "Upstream group statistics",
+    "Upstream account requests": "Upstream account requests",
+    "Public monitor": "Public monitor",
+    "Collects existing upstream statistics and local request history without sending model requests.": "Collects existing upstream statistics and local request history without sending model requests."
   }
 }

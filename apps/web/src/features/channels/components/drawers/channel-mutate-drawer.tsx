@@ -4161,17 +4161,16 @@ function ChannelMutateDrawerContent({
                                 name='jk_group_id'
                                 render={({ field }) => (
                                   <FormItem className='sm:col-span-2'>
-                                    <FormLabel>{t('JK Group ID')}</FormLabel>
+                                    <FormLabel>{t('Upstream group ID or name')}</FormLabel>
                                     <FormControl>
                                       <Input
-                                        inputMode='numeric'
                                         autoComplete='off'
                                         {...field}
                                       />
                                     </FormControl>
                                     <FormDescription>
                                       {t(
-                                        'Group ID in the public /jk/status.json monitor. Leave empty to infer it from the channel models.'
+                                        'Upstream group used for pricing and passive monitoring. Use the group ID for sub2api and JK, or the group name for new-api.'
                                       )}
                                     </FormDescription>
                                     <FormMessage />

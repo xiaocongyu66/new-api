@@ -56,6 +56,16 @@ export type ProbeModelStat = {
 }
 
 /** 单个启用渠道的探测概览行。禁用渠道不出现在列表里。 */
+export type PassiveObservation = {
+  model: string
+  source: string
+  observed_at: number
+  collected_at: number
+  success_rate: number
+  latency_ms: number | null
+  ttft_ms: number | null
+}
+
 export type ProbeChannelStat = {
   channel_id: number
   name: string
@@ -66,6 +76,7 @@ export type ProbeChannelStat = {
   /** 该渠道的策略；null 表示未配置（不自动控制）。 */
   policy: ProbePolicy | null
   models: ProbeModelStat[]
+  observations?: PassiveObservation[]
 }
 
 export type ProbeOverview = {

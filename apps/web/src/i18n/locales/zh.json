@@ -6686,6 +6686,16 @@
     "Disabled accounts stay in the list but are skipped by probes and usage sync.": "停用的账号仍保留在列表中，但探活与用量同步会跳过它。",
     "Host: {{host}} — derived from the base URL and normalized by the server.": "域名：{{host}} —— 由 Base URL 推导，并由服务端归一化。",
     "The host is derived from the base URL and normalized by the server.": "域名由 Base URL 推导，并由服务端归一化。",
-    "All contexts": "全上下文通用"
+    "All contexts": "全上下文通用",
+    "Upstream group ID or name": "上游分组 ID 或名称",
+    "Upstream group used for pricing and passive monitoring. Use the group ID for sub2api and JK, or the group name for new-api.": "用于价格和被动监控的上游分组。sub2api 和 JK 填分组 ID，new-api 填分组名称。",
+    "Passive observations": "被动观测",
+    "Observed at": "观测时间",
+    "Collected at": "采集时间",
+    "Upstream model statistics": "上游模型统计",
+    "Upstream group statistics": "上游分组统计",
+    "Upstream account requests": "上游账号请求",
+    "Public monitor": "公开监控",
+    "Collects existing upstream statistics and local request history without sending model requests.": "采集上游已有统计和本站请求历史，不发起模型调用。"
   }
 }

@@ -748,6 +748,15 @@ func FetchUpstreamRatios(c contract.Context) {
 
 			ctx, cancel := context.WithTimeout(c.Context(), time.Duration(req.Timeout)*time.Second)
 			defer cancel()
+			if strings.TrimRight(endpoint, "/") == "/api/v1/model-plaza" {
+				data, err := fetchSub2APIPrices(ctx, chItem.BaseURL, chItem.ID, req.Timeout)
+				result := upstreamResult{Name: uniqueName, ChannelID: chItem.ID, Data: data}
+				if err != nil {
+					result.Err = err.Error()
+				}
+				ch <- result
+				return
+			}
 
 			httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
 			if err != nil {
@@ -793,6 +802,19 @@ func FetchUpstreamRatios(c contract.Context) {
 			}
 			defer resp.Body.Close()
 			if resp.StatusCode != http.StatusOK {
+				if resp.StatusCode == http.StatusNotFound && endpoint == defaultEndpoint {
+					data, err := fetchSub2APIPrices(ctx, chItem.BaseURL, chItem.ID, req.Timeout)
+					if err == nil {
+						ch <- upstreamResult{Name: uniqueName, ChannelID: chItem.ID, Data: data}
+						return
+					}
+					kind := syncKindError
+					if strings.Contains(err.Error(), "upstream has no such endpoint: 404") {
+						kind = syncKindNoPricing
+					}
+					ch <- upstreamResult{Name: uniqueName, ChannelID: chItem.ID, SyncKind: kind, Err: "new-api pricing: 404; " + err.Error()}
+					return
+				}
 				logger.LogWarn(c.Context(), "non-200 from "+chItem.Name+": "+resp.Status)
 				errMsg := resp.Status
 				kind := syncKindError
@@ -850,6 +872,15 @@ func FetchUpstreamRatios(c contract.Context) {
 			}
 
 			if err := common.DecodeJson(bytes.NewReader(bodyBytes), &body); err != nil {
+				if endpoint == defaultEndpoint && bytes.HasPrefix(bytes.TrimSpace(bodyBytes), []byte("<")) {
+					data, subErr := fetchSub2APIPrices(ctx, chItem.BaseURL, chItem.ID, req.Timeout)
+					result := upstreamResult{Name: uniqueName, ChannelID: chItem.ID, Data: data}
+					if subErr != nil {
+						result.Err = "new-api pricing returned HTML; " + subErr.Error()
+					}
+					ch <- result
+					return
+				}
 				logger.LogWarn(c.Context(), "json decode failed from "+chItem.Name+": "+err.Error())
 				ch <- upstreamResult{Name: uniqueName, ChannelID: chItem.ID, Err: err.Error()}
 				return

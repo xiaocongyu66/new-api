@@ -155,5 +155,14 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Lint passive observation UI
+        run: >-
+          ./node_modules/.bin/oxlint -c .oxlintrc.json
+          src/features/system-settings/models/passive-observations.tsx
+          src/features/system-settings/models/channel-health-section.tsx
+          src/features/system-settings/models/api-probe.ts
+          src/features/system-settings/models/__tests__/passive-observations.test.tsx
+          src/features/channels/components/drawers/channel-mutate-drawer.tsx
+
       - name: Test
         run: bun test

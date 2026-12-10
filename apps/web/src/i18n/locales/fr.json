@@ -6504,6 +6504,16 @@
     "Priority updated successfully": "Priorité mise à jour",
     "Key index": "Index de clé",
     "No isolation recorded. Every model on this channel is routable.": "Aucun isolement enregistré. Chaque modèle de ce canal est routable.",
-    "Per-model isolation state for:": "État d'isolement par modèle pour :"
+    "Per-model isolation state for:": "État d'isolement par modèle pour :",
+    "Upstream group ID or name": "ID ou nom du groupe amont",
+    "Upstream group used for pricing and passive monitoring. Use the group ID for sub2api and JK, or the group name for new-api.": "Groupe amont pour les prix et le suivi passif. Utilisez l’ID pour sub2api et JK, ou le nom pour new-api.",
+    "Passive observations": "Observations passives",
+    "Observed at": "Observé le",
+    "Collected at": "Collecté le",
+    "Upstream model statistics": "Statistiques du modèle amont",
+    "Upstream group statistics": "Statistiques du groupe amont",
+    "Upstream account requests": "Requêtes du compte amont",
+    "Public monitor": "Suivi public",
+    "Collects existing upstream statistics and local request history without sending model requests.": "Collecte les statistiques amont et l’historique local sans envoyer de requêtes aux modèles."
   }
 }

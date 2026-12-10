@@ -6504,6 +6504,16 @@
     "Priority updated successfully": "Đã cập nhật độ ưu tiên",
     "Key index": "Chỉ số khóa",
     "No isolation recorded. Every model on this channel is routable.": "Chưa ghi nhận cách ly. Mọi mô hình trên kênh này đều có thể định tuyến.",
-    "Per-model isolation state for:": "Trạng thái cách ly theo mô hình cho:"
+    "Per-model isolation state for:": "Trạng thái cách ly theo mô hình cho:",
+    "Upstream group ID or name": "ID hoặc tên nhóm thượng nguồn",
+    "Upstream group used for pricing and passive monitoring. Use the group ID for sub2api and JK, or the group name for new-api.": "Nhóm thượng nguồn dùng cho giá và giám sát thụ động. Dùng ID cho sub2api và JK, hoặc tên nhóm cho new-api.",
+    "Passive observations": "Quan sát thụ động",
+    "Observed at": "Thời điểm quan sát",
+    "Collected at": "Thời điểm thu thập",
+    "Upstream model statistics": "Thống kê mô hình thượng nguồn",
+    "Upstream group statistics": "Thống kê nhóm thượng nguồn",
+    "Upstream account requests": "Yêu cầu của tài khoản thượng nguồn",
+    "Public monitor": "Giám sát công khai",
+    "Collects existing upstream statistics and local request history without sending model requests.": "Thu thập thống kê thượng nguồn và lịch sử yêu cầu cục bộ mà không gọi mô hình."
   }
 }

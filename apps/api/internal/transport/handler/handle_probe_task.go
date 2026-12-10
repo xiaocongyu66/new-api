@@ -53,15 +53,9 @@ func (probeHandler) Run(ctx context.Context, task *ops.SystemTask, runnerID stri
 	finishSystemTaskHandler(task, runnerID, ops.SystemTaskStatusSucceeded, result, nil)
 }
 
-// probeLogRow is the slice of a consume/error log row the probe needs.
-// runProbeTask 调用上游站的性能接口，把上游统计的逐小时模型表现写入快照表。
-//
-// 它不向上游发任何推理请求，也不读本地日志：本地日志是探活自己的回声——
-// 同一个陈旧值会被每轮重复写入，图表因此永远是一条平线。数据只能来自
-// 上游自己的 /api/perf-metrics/*（或其等价接口）。
-//
-// 上游取数失败（无该接口 / 鉴权失败 / 不可解析）时该渠道本轮跳过，写不出
-// 数据就是没有数据——不猜测、不继承、不造值。
+// runProbeTask collects existing upstream statistics, with local traffic logs
+// as the final fallback. It never sends inference requests. Every snapshot
+// keeps its source hour, even when the same history is fetched again.
 func runProbeTask(ctx context.Context, channelIds []int, task *ops.SystemTask, runnerID string) (*probeTaskResult, error) {
 	allChannels, err := channelpkg.GetAllChannels(0, 0, true, false)
 	if err != nil {
@@ -113,9 +107,7 @@ func runProbeTask(ctx context.Context, channelIds []int, task *ops.SystemTask, r
 			for _, point := range points {
 				bucketTs := point.Ts
 				if bucketTs <= 0 {
-					// 上游只给了窗口汇总值、没给小时桶：落成当前小时，
-					// 但仍是一小时一个点，不会被填满 24 小时。
-					bucketTs = now - now%3600
+					continue
 				}
 				var ttft *int64
 				if point.TtftMs > 0 {

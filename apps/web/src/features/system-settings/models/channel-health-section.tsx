@@ -72,6 +72,7 @@ import {
   type ProbePolicy,
   type ProbeSettings,
 } from './api-probe'
+import { PassiveObservations } from './passive-observations'
 
 /** 渠道 24h 探测可用率档位，判定逻辑镜像后端 ClassifyProbeGrade。 */
 // ============================================================================
@@ -905,10 +906,17 @@ export function ChannelHealthSection() {
                         </div>
                       </TableCell>
                     </TableRow>
+                    {isExpanded && (channel.observations?.length ?? 0) > 0 && (
+                      <TableRow className='hover:bg-transparent'>
+                        <TableCell colSpan={6} className='p-0'>
+                          <PassiveObservations observations={channel.observations ?? []} />
+                        </TableCell>
+                      </TableRow>
+                    )}
                     {/* 模型级明细：每个模型一行真实表格行，列宽与主表头一一对齐。 */}
                     {isExpanded &&
                       (channel.models.length === 0 ? (
-                        <TableRow className='hover:bg-transparent'>
+                        (channel.observations?.length ?? 0) === 0 && <TableRow className='hover:bg-transparent'>
                           <TableCell colSpan={6} className='text-muted-foreground py-3 text-center text-sm'>
                             {t('No models configured for this channel')}
                           </TableCell>
@@ -926,7 +934,7 @@ export function ChannelHealthSection() {
 
         <p className='text-muted-foreground text-xs'>
           {t(
-            'Probing sends a small real request per channel model billed to the root account; use the interval setting to control cost.',
+            'Collects existing upstream statistics and local request history without sending model requests.',
           )}
         </p>
       </div>

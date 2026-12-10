@@ -6,12 +6,13 @@ package perfsource
 // 全部实现同一个 Source 接口、产出同一种 Point 形状，由本文件按优先级串联：
 //
 //	newapi_source.go   new-api 的 /api/perf-metrics/*
+//	sub2api_monitor_source.go  sub2api 的被动监控 V2
 //	sub2api_source.go  sub2api 的 /api/v1/usage 与 /api/v1/usage/errors
 //	jk_source.go       公开监控页 /jk/status.json（xcmapi 这类上游）
 //	local_source.go    本站自己的请求日志（最后一级，不依赖上游）
 //
-// 顺序依据是「离本渠道的真实请求有多近」：上游按模型统计 > 上游按账号记账 >
-// 上游按组监控 > 本站日志。任何一级拿到数据就停，取不到才继续往下走。
+// 优先使用上游模型序列与指定分组监控，再尝试账号流水、公开监控和本站日志。
+// 任一级有模型数据就停止，不逐模型混合来源。
 
 import (
 	"context"
@@ -50,6 +51,7 @@ type Source interface {
 func sources() []Source {
 	return []Source{
 		newAPISource{},
+		sub2APIMonitorSource{},
 		sub2APISource{},
 		jkSource{},
 		localSource{},
