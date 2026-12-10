@@ -394,21 +394,26 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
       className={cn(
         // No h-full: in the masonry columns the card is exactly as tall as its
         // content, which is what lets cards with a description sit taller.
-        '@container gap-3 select-none rounded-xl sm:gap-4',
+        '@container relative cursor-pointer gap-3 select-none rounded-xl sm:gap-4',
         'transition-[transform,box-shadow] duration-300 ease-out motion-reduce:transition-none',
-        // Keep the card still while its individual controls are pressed.
         'hover:shadow-lg hover:ring-border/50',
-        'focus-visible:ring-primary/50'
+        'active:scale-[0.97]'
       )}
     >
-      {/* Keep copy and details as separate controls so the chart can own taps. */}
-      <CardHeader className='relative gap-1.5 pr-14'>
+      <button
+        type='button'
+        aria-label={`${t('View details')} · ${props.model.model_name}`}
+        title={t('View details')}
+        onClick={props.onClick}
+        className='focus-visible:ring-primary/50 absolute inset-0 z-0 cursor-pointer rounded-xl focus-visible:ring-2'
+      />
+      <CardHeader className='pointer-events-none relative z-10 gap-1.5'>
         <button
           type='button'
           onClick={handleCopy}
           title={`${t('Copy model name')} · ${props.model.model_name}`}
           aria-label={`${t('Copy model name')} · ${props.model.model_name}`}
-          className='group/name hover:bg-foreground/[0.06] focus-visible:bg-foreground/[0.06] focus-visible:ring-primary/50 bg-foreground/[0.03] flex max-w-full min-w-0 items-center gap-2 self-start rounded-lg p-1 pr-2.5 text-left transition-colors focus-visible:ring-1 focus-visible:outline-none sm:gap-2.5'
+          className='group/name hover:bg-foreground/[0.06] focus-visible:bg-foreground/[0.06] focus-visible:ring-primary/50 bg-foreground/[0.03] pointer-events-auto flex max-w-full min-w-0 items-center gap-2 self-start rounded-lg p-1 pr-2.5 text-left transition-colors focus-visible:ring-1 focus-visible:outline-none sm:gap-2.5'
         >
           <span className='bg-muted/40 flex size-8 shrink-0 items-center justify-center rounded-md sm:size-9 sm:rounded-lg'>
             {modelIcon || (
@@ -444,18 +449,9 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             <Copy className='text-muted-foreground/50 size-3 shrink-0 opacity-0 transition-opacity group-hover/name:opacity-100' />
           )}
         </button>
-        <button
-          type='button'
-          aria-label={`${t('View details')} · ${props.model.model_name}`}
-          title={t('View details')}
-          onClick={props.onClick}
-          className='text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-primary/50 absolute top-0 right-4 flex size-9 items-center justify-center rounded-lg transition-colors focus-visible:ring-1 focus-visible:outline-none'
-        >
-          <ChevronDown aria-hidden='true' className='size-4 -rotate-90' />
-        </button>
       </CardHeader>
 
-      <CardContent className='flex flex-col gap-4'>
+      <CardContent className='pointer-events-none relative z-10 flex flex-col gap-4'>
         {/* Description: only when the model has one; left edge lines up with
           the icon inside the title button above (button p-1 = 4px inset). */}
         {props.model.description && (
@@ -475,7 +471,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             aria-expanded={tableExpanded}
             aria-label={tableToggleLabel}
             onClick={toggleTable}
-            className='border-border/50 cursor-pointer overflow-hidden rounded-lg border'
+            className='border-border/50 pointer-events-auto cursor-pointer overflow-hidden rounded-lg border'
           >
             <div
               className={cn(
@@ -538,7 +534,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             aria-expanded={tableExpanded}
             aria-label={tableToggleLabel}
             onClick={toggleTable}
-            className='border-border/50 no-scrollbar cursor-pointer overflow-x-auto overflow-y-hidden rounded-lg border'
+            className='border-border/50 no-scrollbar pointer-events-auto cursor-pointer overflow-x-auto overflow-y-hidden rounded-lg border'
           >
             <div
               className='grid min-w-max items-center text-xs'
