@@ -1,311 +1,274 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+/*
+Copyright (C) 2023-2026 QuantumNous
 
-import type { ModelPerfBadgeData } from '../model-perf-badge'
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+
 import type { Root } from 'react-dom/client'
 
-// The card chart is plain SVG, so it renders under happy-dom without the
-// rspack CSS/app entry pipeline the dev server needs. Dynamic imports follow
-// the repo's existing render-test convention: bun evaluates all test files in
-// one process, so React/i18next singletons must load after the happy-dom
-// environment preload (see bunfig.toml).
+import { resetSharedDomWindow } from '@/test-utils/happy-dom-env'
+
+import type { ModelPerfBadgeData } from '../model-perf-badge'
+
 const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { createInstance } = await import('i18next')
 const { initReactI18next, I18nextProvider } = await import('react-i18next')
 const { ModelCardMetrics } = await import('../model-card-metrics')
 
-// An empty resource bundle makes i18next echo the key, so assertions read the
-// English source string the component passes to `t()`.
 const i18n = createInstance()
 await i18n.use(initReactI18next).init({ lng: 'en' })
 
-const mounted: { root: Root | null } = { root: null }
+const CURRENT_HOUR = Date.parse('2026-12-10T08:00:00Z') / 1_000
+const DATA_UPDATED_AT = CURRENT_HOUR * 1_000 + 30 * 60 * 1_000
+let root: Root
+let host: HTMLDivElement
 
-afterAll(() => {
-  act(() => mounted.root?.unmount())
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
 })
 
-function renderCard(perf: ModelPerfBadgeData) {
-  const host = document.createElement('div')
-  document.body.append(host)
-  const root = createRoot(host)
+afterEach(async () => {
+  act(() => root.unmount())
+  host.remove()
+  await resetSharedDomWindow()
+})
+
+function renderMetrics(
+  perf?: ModelPerfBadgeData,
+  onClick = () => {},
+  updatedAt = DATA_UPDATED_AT
+) {
   act(() => {
     root.render(
       <I18nextProvider i18n={i18n}>
-        <ModelCardMetrics perf={perf} />
+        <div onClick={onClick}>
+          <ModelCardMetrics perf={perf} updatedAt={updatedAt} />
+        </div>
       </I18nextProvider>
     )
   })
-  mounted.root = root
-  return host
+  return [...host.querySelectorAll<HTMLButtonElement>('button')]
 }
 
-// A seconds-suffixed axis tick ("2.50s") versus a milliseconds one ("500ms"):
-// "ms" also ends in "s", so the check needs the regex, not endsWith.
-const SECONDS_LABEL = /(?<!m)s$/
-
-// A series of hourly latency points; latency_ms is the bucket mean the backend
-// reports in milliseconds.
-function series(latencyMs: number) {
-  return Array.from({ length: 24 }, (_, index) => ({
-    ts: 1_700_000_000 + index * 3_600,
-    latency_ms: latencyMs,
-    success_rate: 99,
-  }))
-}
-
-function badge(recent: ReturnType<typeof series>, avgLatencyMs: number) {
+function badge(
+  recent: ModelPerfBadgeData['recent_series']
+): ModelPerfBadgeData {
   return {
-    avg_latency_ms: avgLatencyMs,
-    success_rate: 99,
+    avg_latency_ms: 2_500,
+    success_rate: 91.5,
     avg_tps: 42,
     recent_series: recent,
-  } satisfies ModelPerfBadgeData
+  }
 }
 
-function latencyTexts(host: HTMLElement) {
-  return Array.from(host.querySelectorAll('text'))
-    .map((node) => node.textContent ?? '')
-    .filter((text) => text.length > 0)
-}
+describe('model-square hourly status blocks', () => {
+  test('a model without hourly measurements hides the entire status strip', () => {
+    renderMetrics()
 
-// The success-rate axis is the only one labelled with textAnchor="start"
-// (latency anchors "end", hour labels "middle"), so it isolates the right
-// axis labels from the rest of the chart.
-function rightAxisLabels(host: HTMLElement) {
-  return Array.from(host.querySelectorAll('text'))
-    .filter((node) => node.getAttribute('text-anchor') === 'start')
-    .map((node) => node.textContent ?? '')
-}
-
-describe('model-square card latency unit', () => {
-  // The whole scale (axis ticks, headline, bars) must share one unit: a chart
-  // that mixes "2.50" with "1200ms" is unreadable and the ticks no longer
-  // measure the bars.
-  test('a peak above one second renders the whole chart in seconds', () => {
-    const host = renderCard(badge(series(2_500), 2_500))
-    const labels = latencyTexts(host)
-
-    expect(labels).toContain('2.50s')
-    expect(labels.some((label) => label.endsWith('ms'))).toBe(false)
+    expect(host.querySelector('[role="group"]')).toBeNull()
+    expect(host.textContent).toBe('')
   })
 
-  // Real hourly data rarely has every bucket equal to the peak: a single slow
-  // hour must flip the whole chart's unit without the average moving. This is
-  // the case the uniform-series tests above cannot cover.
-  test('a single slow hour sets the unit for the whole chart', () => {
-    const slowHour = { ts: 1_700_000_000, latency_ms: 2_500, success_rate: 99 }
-    const host = renderCard(
-      badge([...series(200), slowHour], 200)
+  test('sparse, unordered observations keep their hour and missing hours stay unknown', () => {
+    const hours = renderMetrics(
+      badge([
+        { ts: CURRENT_HOUR, latency_ms: 2_000, success_rate: 100 },
+        { ts: CURRENT_HOUR - 2 * 3_600, latency_ms: 500, success_rate: 0 },
+      ])
     )
-    const labels = latencyTexts(host)
 
-    expect(labels).toContain('2.50s')
-    expect(labels.some((label) => label.endsWith('ms'))).toBe(false)
+    expect(hours).toHaveLength(24)
+    expect(hours[21].getAttribute('aria-label')).toContain('0.0%')
+    expect(hours[22].getAttribute('aria-label')).toContain('No data')
+    expect(hours[23].getAttribute('aria-label')).toContain('100.0%')
+    expect(
+      hours.filter((hour) =>
+        hour.getAttribute('aria-label')?.includes('No data')
+      )
+    ).toHaveLength(22)
   })
 
-  // A faster model keeps milliseconds so their numbers stay whole rather than
-  // collapsing to "0.00"-style fractions of a second. The top tick carries the
-  // unit and shows the rounded scale (niceCeil(820) is 1000), never the raw
-  // measured value.
-  test('a peak below one second keeps milliseconds', () => {
-    const host = renderCard(badge(series(820), 820))
-    const labels = latencyTexts(host)
-
-    expect(labels).toContain('1,000ms')
-    expect(labels.some((label) => SECONDS_LABEL.test(label))).toBe(false)
-  })
-
-  // The boundary itself: a measured peak of exactly one second is the smallest
-  // value that flips the scale, so 999ms must stay in milliseconds.
-  test('a peak just under one second stays in milliseconds', () => {
-    const host = renderCard(badge(series(999), 999))
-    const labels = latencyTexts(host)
-
-    expect(labels).toContain('1,000ms')
-    expect(labels.some((label) => SECONDS_LABEL.test(label))).toBe(false)
-  })
-
-  // The headline value and the axis must agree, so a reader can check the
-  // average against the scale. The headline reserves the axis max's width and
-  // animates the live number, so it settles on the axis shape rather than a
-  // standalone one.
-  test('the headline number matches the axis unit', async () => {
-    const host = renderCard(badge(series(1_200), 1_200))
-    // The count-up runs on a real timer; let it reach the final value.
-    const { promise, resolve } = Promise.withResolvers<void>()
-    setTimeout(resolve, 2_000)
-    await promise
-    await act(async () => {})
-
-    const headline = Array.from(host.querySelectorAll('span'))
-      .map((node) => node.textContent ?? '')
-      .filter((text) => /^2\.00$/.test(text))
-
-    expect(headline).toContain('2.00')
-    expect(latencyTexts(host)).toContain('2.00s')
-  })
-})
-describe('model-square card success-rate axis', () => {
-  // The health axis must stay fixed at 0–100 rather than tracking the data
-  // range: a dynamic axis would stretch a healthy 60–100% model across the
-  // whole chart, making a 60% hour hug the baseline and read like a failure.
-  test('the right axis stays fixed at 0, 50, 100 regardless of the data', () => {
-    // A narrow high band: the old dynamic axis would have produced a
-    // 60–100 range, but the fixed axis must read 0/50/100.
-    const narrow = Array.from({ length: 24 }, (_, index) => ({
-      ts: 1_700_000_000 + index * 3_600,
-      latency_ms: 200,
-      success_rate: 60 + Math.round((40 * index) / 23),
-    }))
-    const host = renderCard(badge(narrow, 200))
-
-    // The top tick carries the % suffix; the rest are bare numbers.
-    expect(rightAxisLabels(host)).toEqual(['0', '50', '100%'])
-  })
-
-  // A uniformly high success rate still anchors the baseline at 0 so the
-  // reader can gauge the headroom, not collapse onto a single line.
-  test('a high success rate still shows the 0 baseline', () => {
-    const host = renderCard(badge(series(200), 200))
-
-    expect(rightAxisLabels(host)).toEqual(['0', '50', '100%'])
-  })
-
-  // The green dots' cy must follow the fixed mapping y = BASE_Y - (value/100)
-  // * PLOT_H, not stretch to the data. With BASE_Y=82 and PLOT_H=74:
-  // 0% → 82 (baseline), 50% → 45, 100% → 8 (top). Asserting the rendered dot
-  // position locks the line to the axis even if successTicks and ySuccess are
-  // ever edited independently.
-  test('the success line maps 0/50/100 to the fixed heights', () => {
-    const points = [0, 50, 100].map((rate, index) => ({
-      ts: 1_700_000_000 + index * 3_600,
-      latency_ms: 200,
-      success_rate: rate,
-    }))
-    const host = renderCard(badge(points, 200))
-    const cys = Array.from(host.querySelectorAll('svg circle')).map((circle) =>
-      Number(circle.getAttribute('cy'))
+  test('a measured failure, partial success, and unknown hour use distinct statuses', () => {
+    const hours = renderMetrics(
+      badge([
+        { ts: CURRENT_HOUR - 3 * 3_600, latency_ms: 200, success_rate: 0 },
+        { ts: CURRENT_HOUR - 2 * 3_600, latency_ms: 200, success_rate: 80 },
+        { ts: CURRENT_HOUR - 3_600, latency_ms: null, success_rate: null },
+        { ts: CURRENT_HOUR, latency_ms: 200, success_rate: 100 },
+      ])
     )
-    expect(cys).toEqual([82, 45, 8])
+
+    expect(hours[20].getAttribute('aria-label')).toContain('0.0%')
+    expect(hours[21].getAttribute('aria-label')).toContain('80.0%')
+    expect(hours[22].getAttribute('aria-label')).toContain('No data')
+    expect(
+      hours[20].querySelector('span')?.classList.contains('bg-red-500')
+    ).toBe(true)
+    expect(
+      hours[21].querySelector('span')?.classList.contains('bg-amber-500')
+    ).toBe(true)
+    expect(
+      hours[23].querySelector('span')?.classList.contains('bg-emerald-500')
+    ).toBe(true)
   })
-})
 
-describe('model-square card upstream fallback', () => {
-  // A quiet hour must not become a fabricated 100% / 0 ms sample. Weighted
-  // upstream health fills it, and hours with neither source stay empty so the
-  // line breaks instead of interpolating a made-up rate.
-  test('upstream hours are drawn and unsampled hours are gaps', async () => {
-    const perf: ModelPerfBadgeData = {
-      avg_latency_ms: 400,
-      success_rate: 90,
-      avg_tps: 42,
-      recent_series: [
-        { ts: 1_700_000_000, latency_ms: 250, success_rate: 60, source: 'upstream' },
-        { ts: 1_700_003_600, latency_ms: null, success_rate: null, source: 'none' },
-        { ts: 1_700_007_200, latency_ms: 400, success_rate: 90, source: 'request' },
-      ],
-    }
-    const host = renderCard(perf)
-
-    expect(host.querySelectorAll('svg circle')).toHaveLength(2)
-    expect(host.querySelectorAll('rect.card-chart-bar')).toHaveLength(2)
-    const path = host.querySelector('path.card-chart-line')?.getAttribute('d') ?? ''
-    expect((path.match(/M/g) ?? []).length).toBe(2)
-
-    const chart = host.querySelector<SVGSVGElement>('svg[viewBox="0 0 400 96"]')
-    expect(chart).not.toBeNull()
-    chart!.getBoundingClientRect = () =>
-      ({
-        x: 0,
-        y: 0,
-        left: 0,
-        top: 0,
-        right: 400,
-        bottom: 96,
-        width: 400,
-        height: 96,
-        toJSON: () => ({}),
-      }) as DOMRect
-
-    const clickAt = async (clientX: number) => {
-      await act(async () => {
-        chart!.dispatchEvent(
-          new MouseEvent('click', { bubbles: true, clientX, clientY: 48 })
-        )
-      })
-    }
-
-    await clickAt(40)
-    expect(host.textContent).not.toContain('Probe')
-    expect(host.textContent).not.toContain('Upstream')
-
-    await clickAt(201)
-    expect(host.textContent).toContain('—')
-  })
-})
-
-describe('model-square card upstream rate without latency', () => {
-  // The old gap guard required latency and rate together, so an upstream
-  // health estimate with no latency sample silently lost its rate. The rate
-  // must still be plotted; only the latency bar stays a gap.
-  test('an upstream rate is plotted while its latency is a gap', async () => {
-    const perf: ModelPerfBadgeData = {
+  test('a rate without latency remains visible without fabricating latency', () => {
+    const hours = renderMetrics({
+      ...badge([
+        {
+          ts: CURRENT_HOUR,
+          latency_ms: null,
+          success_rate: 85,
+          source: 'upstream',
+        },
+      ]),
       avg_latency_ms: null,
-      success_rate: 80,
-      avg_tps: 42,
-      source: 'upstream',
-      recent_series: [
-        { ts: 1_700_000_000, latency_ms: 250, success_rate: 60, source: 'request' },
-        { ts: 1_700_003_600, latency_ms: null, success_rate: 85, source: 'upstream' },
-        { ts: 1_700_007_200, latency_ms: null, success_rate: null, source: 'none' },
-        { ts: 1_700_010_800, latency_ms: 400, success_rate: 90, source: 'request' },
-      ],
-    }
-    const host = renderCard(perf)
+    })
 
-    // Three measured rates, but only two latencies: the upstream hour draws a
-    // dot and no bar. The path breaks at the empty hour instead of joining
-    // 85% to 90% across a sample nobody measured.
-    expect(host.querySelectorAll('svg circle')).toHaveLength(3)
-    expect(host.querySelectorAll('rect.card-chart-bar')).toHaveLength(2)
-    const path = host.querySelector('path.card-chart-line')?.getAttribute('d') ?? ''
-    expect((path.match(/M/g) ?? []).length).toBe(2)
+    expect(hours[23].getAttribute('aria-label')).toContain('85.0%')
+    expect(hours[23].getAttribute('aria-label')).not.toContain('0ms')
+  })
 
-    const headline = host.querySelector<HTMLElement>('div.grid-cols-3')!
-    // Idle summary: no latency to show — it must read as a gap, not 0 ms.
-    expect(headline.textContent).toContain('—')
-    expect(headline.textContent).not.toContain('ms')
+  test('a measured zero latency keeps the timeline visible without inventing a rate', () => {
+    const hours = renderMetrics(
+      badge([{ ts: CURRENT_HOUR, latency_ms: 0, success_rate: null }])
+    )
 
-    const chart = host.querySelector<SVGSVGElement>('svg[viewBox="0 0 400 96"]')!
-    chart.getBoundingClientRect = () =>
-      ({
-        x: 0,
-        y: 0,
-        left: 0,
-        top: 0,
-        right: 400,
-        bottom: 96,
-        width: 400,
-        height: 96,
-        toJSON: () => ({}),
-      }) as DOMRect
+    expect(hours).toHaveLength(24)
+    expect(hours[23].getAttribute('aria-label')).toContain('No data')
+    expect(hours[23].getAttribute('aria-label')).toContain('Latency short: 0ms')
 
-    const pinAt = async (clientX: number) => {
-      await act(async () => {
-        chart.dispatchEvent(
-          new MouseEvent('click', { bubbles: true, clientX, clientY: 48 })
-        )
-      })
-    }
+    act(() => hours[23].click())
 
-    await pinAt(147)
-    // Source labels are gone from the headline; only the metrics remain.
+    expect(host.textContent).toContain('0ms')
+    expect(host.textContent).not.toContain('91.5%')
+  })
 
-    await pinAt(255)
-    // A gap shows '—' for both metrics and prints no unit beside either.
-    expect(headline.textContent).toContain('—')
-    expect(headline.textContent).not.toContain('ms')
-    expect(headline.textContent).not.toContain('%')
+  test('observations older than 24 hours hide the status strip', () => {
+    renderMetrics(
+      badge([
+        {
+          ts: CURRENT_HOUR - 24 * 3_600,
+          latency_ms: 100,
+          success_rate: 100,
+        },
+      ])
+    )
+
+    expect(host.querySelector('[role="group"]')).toBeNull()
+  })
+
+  test('non-finite measurements stay unknown rather than showing invalid values', () => {
+    renderMetrics(
+      badge([
+        {
+          ts: CURRENT_HOUR,
+          latency_ms: Number.NaN,
+          success_rate: Number.NaN,
+        },
+      ])
+    )
+
+    expect(host.querySelector('[role="group"]')).toBeNull()
+    expect(host.textContent).not.toContain('NaN')
+  })
+
+  test('selecting an hour reveals its measurements without opening model details', () => {
+    let detailsOpened = false
+    const hours = renderMetrics(
+      badge([{ ts: CURRENT_HOUR, latency_ms: 1_200, success_rate: 75 }]),
+      () => {
+        detailsOpened = true
+      }
+    )
+
+    act(() => hours[23].click())
+
+    expect(hours[23].getAttribute('aria-pressed')).toBe('true')
+    expect(host.textContent).toContain('75.0%')
+    expect(host.textContent).toContain('1.20s')
+    expect(detailsOpened).toBe(false)
+
+    act(() => hours[23].click())
+
+    expect(hours[23].getAttribute('aria-pressed')).toBe('false')
+    expect(host.textContent).toContain('91.5%')
+  })
+
+  test('keyboard focus reveals an hour and restores the summary after leaving', () => {
+    const hours = renderMetrics(
+      badge([{ ts: CURRENT_HOUR, latency_ms: 500, success_rate: 80 }])
+    )
+
+    act(() => hours[23].focus())
+
+    expect(document.activeElement).toBe(hours[23])
+    expect(host.textContent).toContain('80.0%')
+
+    act(() => hours[23].blur())
+
+    expect(host.textContent).toContain('91.5%')
+  })
+
+  test('arrow keys move the single tab stop across hourly blocks', () => {
+    const hours = renderMetrics(
+      badge(
+        Array.from({ length: 24 }, (_, index) => ({
+          ts: CURRENT_HOUR - (23 - index) * 3_600,
+          latency_ms: 500,
+          success_rate: 100,
+        }))
+      )
+    )
+
+    expect(hours.filter((hour) => hour.tabIndex === 0)).toHaveLength(1)
+    expect(hours[23].tabIndex).toBe(0)
+
+    act(() => {
+      hours[23].dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowLeft',
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+    })
+
+    expect(document.activeElement).toBe(hours[22])
+    expect(hours[22].tabIndex).toBe(0)
+    expect(hours.filter((hour) => hour.tabIndex === 0)).toHaveLength(1)
+  })
+
+  test('refreshed measurements update the selected hour without moving selection', () => {
+    const hours = renderMetrics(
+      badge([{ ts: CURRENT_HOUR, latency_ms: 500, success_rate: 80 }])
+    )
+    act(() => hours[23].click())
+
+    renderMetrics(
+      badge([{ ts: CURRENT_HOUR, latency_ms: 600, success_rate: 100 }])
+    )
+
+    expect(
+      host.querySelector('[aria-pressed="true"]')?.getAttribute('aria-label')
+    ).toContain('100.0%')
+    expect(host.textContent).toContain('100.0%')
   })
 })

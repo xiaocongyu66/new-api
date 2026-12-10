@@ -57,6 +57,7 @@ function MasonryItem(props: {
   selectedGroup?: string
   displayGroupRatioTable?: boolean
   perf?: ModelPerfBadgeData
+  updatedAt?: number
   onClick: () => void
 }) {
   // Environments without IntersectionObserver (tests, old webviews) render
@@ -88,7 +89,6 @@ function MasonryItem(props: {
 
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true)
       return
     }
     const node = nodeRef.current
@@ -128,6 +128,7 @@ function MasonryItem(props: {
           selectedGroup={props.selectedGroup}
           displayGroupRatioTable={props.displayGroupRatioTable}
           perf={props.perf}
+          updatedAt={props.updatedAt}
           visible={visible}
           onClick={props.onClick}
         />
@@ -159,6 +160,7 @@ export function ModelCardGrid(props: ModelCardGridProps) {
     queryKey: ['perf-metrics-summary', 24],
     queryFn: () => getPerfMetricsSummary(24),
     staleTime: 60 * 1000,
+    refetchInterval: 60 * 1000,
     retry: false,
   })
 
@@ -317,6 +319,7 @@ export function ModelCardGrid(props: ModelCardGridProps) {
               selectedGroup={props.selectedGroup}
               displayGroupRatioTable={props.displayGroupRatioTable}
               perf={perfMap.get(model.model_name || '')}
+              updatedAt={perfQuery.dataUpdatedAt}
               onClick={() => props.onModelClick(model.model_name || '')}
             />
           )

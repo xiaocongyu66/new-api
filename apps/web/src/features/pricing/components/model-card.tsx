@@ -58,6 +58,7 @@ export interface ModelCardProps {
   selectedGroup?: string
   displayGroupRatioTable?: boolean
   perf?: ModelPerfBadgeData
+  updatedAt?: number
   /** False until the card scrolls near the viewport; gates number count-up. */
   visible?: boolean
 }
@@ -237,8 +238,6 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   )
 
   const handleCopy = async (e: React.MouseEvent) => {
-    // The card itself is the details trigger, so the copy button must not
-    // also fire the click that opens the details drawer.
     e.stopPropagation()
     const ok = await copyToClipboard(props.model.model_name || '')
     if (!ok) {
@@ -247,21 +246,6 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     setCopied(true)
     clearTimeout(copyResetRef.current)
     copyResetRef.current = window.setTimeout(() => setCopied(false), 1500)
-  }
-
-  const handleCardKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    // A div with role="button" needs each key that a native button accepts
-    // to be wired explicitly; without this the card is keyboard-dead while
-    // it still looks clickable. Keys pressed on a child control (the copy
-    // button) keep their own meaning, so only the card's own focus counts.
-    if (e.target !== e.currentTarget) {
-      return
-    }
-    if (e.key !== 'Enter' && e.key !== ' ') {
-      return
-    }
-    e.preventDefault()
-    props.onClick()
   }
 
   let priceSummary: ReactNode
@@ -407,28 +391,18 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
 
   return (
     <Card
-      role='button'
-      tabIndex={0}
-      aria-label={`${t('View details')} · ${props.model.model_name}`}
-      onClick={props.onClick}
-      onKeyDown={handleCardKeyDown}
       className={cn(
         // No h-full: in the masonry columns the card is exactly as tall as its
         // content, which is what lets cards with a description sit taller.
-        '@container cursor-pointer gap-3 select-none rounded-xl sm:gap-4',
+        '@container gap-3 select-none rounded-xl sm:gap-4',
         'transition-[transform,box-shadow] duration-300 ease-out motion-reduce:transition-none',
-        // Hover only adds a soft shadow; the press is a small scale that
-        // eases back out. No hover transform at all.
+        // Keep the card still while its individual controls are pressed.
         'hover:shadow-lg hover:ring-border/50',
-        'focus-visible:ring-primary/50',
-        'active:scale-[0.97]'
+        'focus-visible:ring-primary/50'
       )}
     >
-      {/* Header: the name itself is the copy control, provider icon and
-          provider name included; details live on the card. The name stays on
-          one line and truncates — the full string is in the button's label
-          and on copy. */}
-      <CardHeader className='gap-1.5'>
+      {/* Keep copy and details as separate controls so the chart can own taps. */}
+      <CardHeader className='relative gap-1.5 pr-14'>
         <button
           type='button'
           onClick={handleCopy}
@@ -469,6 +443,15 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           ) : (
             <Copy className='text-muted-foreground/50 size-3 shrink-0 opacity-0 transition-opacity group-hover/name:opacity-100' />
           )}
+        </button>
+        <button
+          type='button'
+          aria-label={`${t('View details')} · ${props.model.model_name}`}
+          title={t('View details')}
+          onClick={props.onClick}
+          className='text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-primary/50 absolute top-0 right-4 flex size-9 items-center justify-center rounded-lg transition-colors focus-visible:ring-1 focus-visible:outline-none'
+        >
+          <ChevronDown aria-hidden='true' className='size-4 -rotate-90' />
         </button>
       </CardHeader>
 
@@ -681,8 +664,8 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           </div>
         )}
 
-        {/* Middle: 24h latency/success combo chart + headline numbers */}
-        <ModelCardMetrics perf={props.perf} visible={inView} />
+        {/* Hourly availability stays below the existing card content. */}
+        <ModelCardMetrics perf={props.perf} updatedAt={props.updatedAt} />
       </CardContent>
     </Card>
   )
