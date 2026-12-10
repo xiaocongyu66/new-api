@@ -114,7 +114,7 @@ async function mountCard(
 
 function getCard(container: HTMLDivElement): HTMLElement {
   const card = container.querySelector<HTMLElement>(
-    '[data-slot="card"][role="button"]'
+    '[data-slot="card"]'
   )
   assert.ok(card, 'card is rendered')
   return card
@@ -127,7 +127,7 @@ async function unmountCard(mounted: MountedCard) {
   mounted.container.remove()
 }
 
-describe('Model square card as a single activation surface', () => {
+describe('Model square card controls', () => {
   afterAll(async () => {
     if (originalClipboard) {
       Object.defineProperty(
@@ -139,37 +139,37 @@ describe('Model square card as a single activation surface', () => {
     await resetSharedDomWindow()
   })
 
-  test('exposes the whole card as the details control with an accessible name', async () => {
+  test('exposes an explicit details control without making the card a button', async () => {
     const mounted = await mountCard()
     const card = getCard(mounted.container)
 
-    assert.equal(card.getAttribute('role'), 'button')
-    assert.equal(card.getAttribute('tabindex'), '0')
+    assert.equal(card.getAttribute('role'), null)
+    assert.equal(card.getAttribute('tabindex'), null)
+    const detailsButton = card.querySelector<HTMLButtonElement>(
+      'button[aria-label^="View details"]'
+    )
+    assert.ok(detailsButton)
     assert.match(
-      card.getAttribute('aria-label') ?? '',
+      detailsButton.getAttribute('aria-label') ?? '',
       /^View details · gpt-4o$/
     )
 
-    // The card is the details trigger; the copy button and the table
-    // collapse button are independent focusable controls inside it.
     const cardButtons = [
-      ...mounted.container.querySelectorAll<HTMLElement>(
-        'button'
-      ),
+      ...mounted.container.querySelectorAll<HTMLElement>('button'),
     ]
     assert.equal(
       cardButtons.filter((button) => button.textContent?.trim() === 'Details')
         .length,
       0
     )
-    assert.equal(cardButtons.length, 2, 'copy button + table collapse button')
+    assert.equal(cardButtons.length, 3, 'copy, details, and table controls')
 
     assert.equal(card.textContent?.includes(MODEL_NAME), true)
 
     await unmountCard(mounted)
   })
 
-  test('opens details when the card body is clicked but not when copying the model name', async () => {
+  test('opens details only from the details button and preserves copying', async () => {
     const mounted = await mountCard()
     const card = getCard(mounted.container)
 
@@ -180,7 +180,7 @@ describe('Model square card as a single activation surface', () => {
     await act(async () => {
       priceBlock.click()
     })
-    assert.deepEqual(mounted.clicks, [MODEL_NAME])
+    assert.deepEqual(mounted.clicks, [])
 
     const description = card.querySelector<HTMLElement>(
       '[data-slot="card-content"] p'
@@ -189,7 +189,14 @@ describe('Model square card as a single activation surface', () => {
     await act(async () => {
       description.click()
     })
-    assert.deepEqual(mounted.clicks, [MODEL_NAME, MODEL_NAME])
+    assert.deepEqual(mounted.clicks, [])
+
+    const detailsButton = card.querySelector<HTMLButtonElement>(
+      'button[aria-label^="View details"]'
+    )
+    assert.ok(detailsButton)
+    await act(async () => detailsButton.click())
+    assert.deepEqual(mounted.clicks, [MODEL_NAME])
 
     clipboardWrites.length = 0
     const copyButton = mounted.container.querySelector<HTMLElement>(
@@ -199,117 +206,51 @@ describe('Model square card as a single activation surface', () => {
     await act(async () => {
       copyButton.click()
     })
-    assert.deepEqual(mounted.clicks, [MODEL_NAME, MODEL_NAME])
+    assert.deepEqual(mounted.clicks, [MODEL_NAME])
     assert.deepEqual(clipboardWrites, [MODEL_NAME])
 
     await unmountCard(mounted)
   })
 
-  test('chart taps and touch drags select points without opening card details', async () => {
+  test('hourly status taps and keyboard selection do not open card details', async () => {
     const perf: ModelPerfBadgeData = {
       avg_latency_ms: 300,
       success_rate: 90,
       avg_tps: 30,
       recent_series: [
-        { ts: 1_700_000_000, latency_ms: 200, success_rate: 80 },
-        { ts: 1_700_003_600, latency_ms: 300, success_rate: 90 },
-        { ts: 1_700_007_200, latency_ms: 400, success_rate: 100 },
+        { ts: 1_796_882_400, latency_ms: 200, success_rate: 80 },
+        { ts: 1_796_886_000, latency_ms: 300, success_rate: 90 },
+        { ts: 1_796_889_600, latency_ms: 400, success_rate: 100 },
       ],
     }
     const mounted = await mountCard(perf, false)
-    const chart = mounted.card.querySelector<SVGSVGElement>(
-      'svg[viewBox="0 0 400 96"]'
+    const history = mounted.card.querySelector<HTMLElement>(
+      '[role="group"][aria-label="Hourly status (last 24h)"]'
     )
-    assert.ok(chart)
-    chart.getBoundingClientRect = () =>
-      ({
-        x: 0,
-        y: 0,
-        left: 0,
-        top: 0,
-        right: 400,
-        bottom: 96,
-        width: 400,
-        height: 96,
-        toJSON: () => ({}),
-      }) as DOMRect
+    assert.ok(history)
+    const hours = [...history.querySelectorAll<HTMLButtonElement>('button')]
+    assert.equal(hours.length, 24)
+    const latest = hours[23]
 
-    const activeX = () =>
-      Number(chart.querySelector('line.fill-foreground')?.getAttribute('x1'))
-    const clickAt = (clientX: number) => {
-      chart.dispatchEvent(
-        new MouseEvent('click', { bubbles: true, clientX, clientY: 48 })
-      )
-    }
-
-    await act(async () => clickAt(150))
-    assert.equal(activeX(), 201)
+    await act(async () => latest.click())
+    assert.equal(latest.getAttribute('aria-pressed'), 'true')
     assert.deepEqual(mounted.clicks, [])
 
     await act(async () => {
-      chart.dispatchEvent(
-        new PointerEvent('pointerdown', {
+      latest.focus()
+      latest.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowLeft',
           bubbles: true,
-          clientX: 40,
-          clientY: 48,
-          pointerType: 'touch',
-        })
-      )
-      chart.dispatchEvent(
-        new PointerEvent('pointermove', {
-          bubbles: true,
-          clientX: 362,
-          clientY: 48,
-          pointerType: 'touch',
+          cancelable: true,
         })
       )
     })
-    assert.equal(activeX(), 362)
-
-    await act(async () => clickAt(362))
-    assert.equal(activeX(), 362)
-    assert.deepEqual(mounted.clicks, [])
-
-    await act(async () => chart.dispatchEvent(new PointerEvent('pointerleave')))
-    assert.equal(activeX(), 362)
-
-    await act(async () => {
-      chart.dispatchEvent(
-        new PointerEvent('pointerdown', {
-          bubbles: true,
-          clientX: 40,
-          clientY: 48,
-          pointerType: 'touch',
-        })
-      )
-    })
-    assert.equal(activeX(), 40)
-
-    await act(async () => {
-      chart.dispatchEvent(
-        new PointerEvent('pointermove', {
-          bubbles: true,
-          clientX: 362,
-          clientY: 48,
-          pointerType: 'touch',
-        })
-      )
-    })
-    assert.equal(activeX(), 362)
-    await act(async () => {
-      chart.dispatchEvent(
-        new PointerEvent('pointercancel', {
-          bubbles: true,
-          pointerType: 'touch',
-        })
-      )
-    })
-    assert.equal(activeX(), 201)
+    assert.equal(document.activeElement, hours[22])
     assert.deepEqual(mounted.clicks, [])
 
     await unmountCard(mounted)
   })
-
 
   test('swaps the title copy icon to a check after a successful copy', async () => {
     const mounted = await mountCard()
@@ -334,11 +275,11 @@ describe('Model square card as a single activation surface', () => {
     await unmountCard(mounted)
   })
 
-  test('activates the card from the keyboard with Enter and Space', async () => {
+  test('card body keyboard events do not open details', async () => {
     const mounted = await mountCard()
     const card = getCard(mounted.container)
 
-    for (const key of ['Enter', ' ']) {
+    for (const key of ['Enter', ' ', 'a', 'Escape', 'Tab']) {
       const event = new KeyboardEvent('keydown', {
         key,
         bubbles: true,
@@ -348,28 +289,9 @@ describe('Model square card as a single activation surface', () => {
         card.dispatchEvent(event)
       })
 
-      // Space would otherwise scroll the page instead of activating the card.
-      assert.equal(
-        event.defaultPrevented,
-        true,
-        `${key} suppresses its default`
-      )
-      assert.equal(
-        mounted.clicks.at(-1),
-        MODEL_NAME,
-        `key ${key} opens details`
-      )
+      assert.equal(event.defaultPrevented, false)
     }
-
-    const callsBeforeOtherKeys = mounted.clicks.length
-    for (const key of ['a', 'Escape', 'Tab']) {
-      await act(async () => {
-        card.dispatchEvent(
-          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
-        )
-      })
-    }
-    assert.equal(mounted.clicks.length, callsBeforeOtherKeys)
+    assert.deepEqual(mounted.clicks, [])
 
     await unmountCard(mounted)
   })
