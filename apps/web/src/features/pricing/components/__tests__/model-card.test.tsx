@@ -113,9 +113,7 @@ async function mountCard(
 }
 
 function getCard(container: HTMLDivElement): HTMLElement {
-  const card = container.querySelector<HTMLElement>(
-    '[data-slot="card"]'
-  )
+  const card = container.querySelector<HTMLElement>('[data-slot="card"]')
   assert.ok(card, 'card is rendered')
   return card
 }
@@ -169,27 +167,9 @@ describe('Model square card controls', () => {
     await unmountCard(mounted)
   })
 
-  test('opens details only from the details button and preserves copying', async () => {
+  test('opens model details and preserves independent copying', async () => {
     const mounted = await mountCard()
     const card = getCard(mounted.container)
-
-    const priceBlock = card.querySelector<HTMLElement>(
-      '[data-slot="card-content"] > div'
-    )
-    assert.ok(priceBlock)
-    await act(async () => {
-      priceBlock.click()
-    })
-    assert.deepEqual(mounted.clicks, [])
-
-    const description = card.querySelector<HTMLElement>(
-      '[data-slot="card-content"] p'
-    )
-    assert.ok(description)
-    await act(async () => {
-      description.click()
-    })
-    assert.deepEqual(mounted.clicks, [])
 
     const detailsButton = card.querySelector<HTMLButtonElement>(
       'button[aria-label^="View details"]'
@@ -271,27 +251,6 @@ describe('Model square card controls', () => {
     })
     assert.ok(copyButton.querySelector('svg.lucide-copy'))
     assert.equal(copyButton.querySelectorAll('svg.lucide-check').length, 0)
-
-    await unmountCard(mounted)
-  })
-
-  test('card body keyboard events do not open details', async () => {
-    const mounted = await mountCard()
-    const card = getCard(mounted.container)
-
-    for (const key of ['Enter', ' ', 'a', 'Escape', 'Tab']) {
-      const event = new KeyboardEvent('keydown', {
-        key,
-        bubbles: true,
-        cancelable: true,
-      })
-      await act(async () => {
-        card.dispatchEvent(event)
-      })
-
-      assert.equal(event.defaultPrevented, false)
-    }
-    assert.deepEqual(mounted.clicks, [])
 
     await unmountCard(mounted)
   })

@@ -8,6 +8,7 @@ const PRICING_RESPONSE = {
     {
       id: 100001,
       model_name: 'example-status-model',
+      description: 'Example model description',
       quota_type: 0,
       model_ratio: 1,
       completion_ratio: 1,
@@ -78,6 +79,38 @@ class ModelSquarePage {
                 success_rate: rate,
                 avg_tps: 30,
                 recent_series,
+              },
+            ],
+          },
+        },
+      })
+    })
+  }
+
+  async interceptGroupedMetrics() {
+    await this.page.route('**/api/perf-metrics?*', async (route) => {
+      await route.fulfill({
+        json: {
+          success: true,
+          data: {
+            model_name: 'example-status-model',
+            series_schema: 'test',
+            groups: [
+              {
+                group: 'default',
+                avg_ttft_ms: 200,
+                avg_latency_ms: 500,
+                success_rate: 25,
+                avg_tps: 30,
+                series: [
+                  {
+                    ts: 1796889600,
+                    avg_ttft_ms: 200,
+                    avg_latency_ms: 500,
+                    success_rate: 25,
+                    avg_tps: 30,
+                  },
+                ],
               },
             ],
           },
@@ -208,6 +241,54 @@ test.describe('model square hourly status', () => {
     expect(new URL(page.url()).pathname).toBe('/pricing')
   })
 
+  test('opens model details when a non-interactive card area is clicked', async ({
+    page,
+  }) => {
+    const square = new ModelSquarePage(page)
+    await square.interceptPricing()
+    await square.interceptObservedSummary(95, 1796889600)
+    await square.interceptGroupedMetrics()
+    await square.open()
+
+    const description = page.getByText('Example model description', {
+      exact: true,
+    })
+    const box = await description.boundingBox()
+    if (!box) throw new Error('Model description is not visible')
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.getByRole('tab', { name: /Performance|性能/ }).click()
+    await expect(page.getByText('95.00%', { exact: true })).toBeVisible()
+    await expect(page.getByText('25.0%', { exact: true })).toBeVisible()
+  })
+
+  test('keeps model availability visible when grouped metrics are empty', async ({
+    page,
+  }) => {
+    const square = new ModelSquarePage(page)
+    await square.interceptPricing()
+    await square.interceptObservedSummary(95)
+    await page.route('**/api/perf-metrics?*', async (route) => {
+      await route.fulfill({
+        json: {
+          success: true,
+          data: { model_name: 'example-status-model', groups: [] },
+        },
+      })
+    })
+    await square.open()
+    const detailsSurface = page.getByRole('button', {
+      name: /View details · example-status-model|查看详情 · example-status-model/,
+    })
+    await detailsSurface.focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('tab', { name: /Performance|性能/ }).click()
+
+    await expect(page.getByText('95.00%', { exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog').locator('canvas')).toHaveCount(1)
+  })
+
   test.describe('touch input', () => {
     test.use({
       hasTouch: true,
@@ -215,13 +296,14 @@ test.describe('model square hourly status', () => {
       viewport: { width: 390, height: 844 },
     })
 
-    test('tapping an hour selects its data and details open only from their button', async ({
+    test('hour taps and copy stay in the card while other areas open matching details', async ({
       page,
     }) => {
       await page.clock.install({ time: new Date('2026-12-10T08:30:00Z') })
       const square = new ModelSquarePage(page)
       await square.interceptPricing()
       await square.interceptObservedSummary(95, 1796889600)
+      await square.interceptGroupedMetrics()
       await square.open()
 
       const history = square.hourlyStatus()
@@ -231,16 +313,42 @@ test.describe('model square hourly status', () => {
       await expect(history.locator('..')).toContainText('75.0%')
       await expect(page.getByRole('dialog')).toHaveCount(0)
 
-      const detailsButton = page.getByRole('button', {
-        name: /View details · example-status-model|查看详情 · example-status-model/,
+      const copyButton = page.getByRole('button', {
+        name: 'Copy model name · example-status-model',
       })
-      const card = detailsButton.locator('xpath=ancestor::*[@data-slot="card"]')
-      await expect(card).not.toHaveAttribute('role', 'button')
-      await card.locator('[data-slot="card-content"] > div').first().tap()
+      await copyButton.tap()
       await expect(page.getByRole('dialog')).toHaveCount(0)
 
-      await detailsButton.tap()
+      await page.getByRole('button', { name: 'Expand group price table' }).tap()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+
+      const detailsSurface = page.getByRole('button', {
+        name: /View details · example-status-model|查看详情 · example-status-model/,
+      })
+      const card = detailsSurface.locator(
+        'xpath=ancestor::*[@data-slot="card"]'
+      )
+      await expect(card).not.toHaveAttribute('role', 'button')
+      const priceBlock = card
+        .locator('[data-slot="card-content"] > div')
+        .first()
+      const priceBox = await priceBlock.boundingBox()
+      if (!priceBox) throw new Error('Price block is not visible')
+
+      await detailsSurface.focus()
+      await page.keyboard.press('Enter')
       await expect(page.getByRole('dialog')).toBeVisible()
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+
+      await page.touchscreen.tap(
+        priceBox.x + priceBox.width / 2,
+        priceBox.y + priceBox.height / 2
+      )
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.getByRole('tab', { name: /Performance|性能/ }).click()
+      await expect(page.getByText('95.00%', { exact: true })).toBeVisible()
+      await expect(page.getByText('25.0%', { exact: true })).toBeVisible()
     })
   })
 })

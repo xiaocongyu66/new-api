@@ -158,7 +158,7 @@ export const ModelCardMetrics = memo(function ModelCardMetrics(props: {
               aria-pressed={pinned === point.ts}
               tabIndex={focusIndex === index ? 0 : -1}
               title={label}
-              className='group/hour focus-visible:ring-ring flex h-8 min-w-0 cursor-pointer items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-offset-2'
+              className='group/hour focus-visible:ring-ring pointer-events-auto flex h-8 min-w-0 cursor-pointer items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-offset-2'
               ref={(element) => {
                 if (element) hourButtons.current.set(index, element)
                 else hourButtons.current.delete(index)

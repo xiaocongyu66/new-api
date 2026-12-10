@@ -30,7 +30,8 @@ import { useChartTheme } from '@/lib/use-chart-theme'
 import { cn } from '@/lib/utils'
 import { VCHART_OPTION } from '@/lib/vchart'
 
-import type { LatencyTimePoint, UptimeDayPoint } from '../lib/mock-stats'
+import type { AvailabilityTrendPoint } from '../lib/availability-trend'
+import type { LatencyTimePoint } from '../lib/mock-stats'
 
 function formatHourLabel(iso: string): string {
   const date = new Date(iso)
@@ -203,19 +204,20 @@ export function LatencyTrendChart(props: {
 // ---------------------------------------------------------------------------
 
 export function UptimeTrendChart(props: {
-  series: UptimeDayPoint[]
+  series: AvailabilityTrendPoint[]
   className?: string
 }) {
   const { t } = useTranslation()
   const { resolvedTheme, themeReady } = useChartTheme()
   const { textColor, gridColor } = getChartThemeTokens(resolvedTheme)
+  const hasAvailability = props.series.some((point) => point.rate != null)
 
   const spec = useMemo(() => {
     if (props.series.length === 0) return null
 
     const rawData = props.series.map((point) => ({
       date: formatDayLabel(point.date),
-      uptime: toUptimeChartValue(point.uptime_pct),
+      uptime: point.rate == null ? null : toUptimeChartValue(point.rate),
       incidents: point.incidents,
       outage: point.outage_minutes,
     }))
@@ -226,11 +228,16 @@ export function UptimeTrendChart(props: {
             { ...rawData[0], date: `${rawData[0].date}__end` },
           ]
         : rawData
-    const axisMin = getUptimeAxisMin(rawData.map((point) => point.uptime))
+    const axisMin = getUptimeAxisMin(
+      rawData
+        .map((point) => point.uptime)
+        .filter((value): value is number => value != null)
+    )
 
     return {
       type: 'line' as const,
       data: [{ id: 'uptime', values: data }],
+      invalidType: 'break' as const,
       xField: 'date',
       yField: 'uptime',
       smooth: true,
@@ -243,8 +250,10 @@ export function UptimeTrendChart(props: {
           size: 5,
           stroke: '#ffffff',
           lineWidth: 1.5,
-          fill: (datum: { uptime: number }) =>
-            getSuccessRateColor(datum.uptime),
+          fill: (datum: { uptime: number | null }) =>
+            datum.uptime == null
+              ? gridColor
+              : getSuccessRateColor(datum.uptime),
         },
       },
       tooltip: {
@@ -255,7 +264,8 @@ export function UptimeTrendChart(props: {
           content: [
             {
               key: t('Uptime'),
-              value: (d: { uptime: number }) => `${d.uptime.toFixed(2)}%`,
+              value: (d: { uptime: number | null }) =>
+                d.uptime == null ? '—' : `${d.uptime.toFixed(2)}%`,
             },
             {
               key: t('Incidents'),
@@ -296,7 +306,7 @@ export function UptimeTrendChart(props: {
     }
   }, [gridColor, props.series, t, textColor])
 
-  if (props.series.length === 0) {
+  if (!hasAvailability) {
     return (
       <div
         className={cn(
