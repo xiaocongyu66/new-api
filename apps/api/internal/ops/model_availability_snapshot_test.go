@@ -61,6 +61,24 @@ func TestLoadAvailabilitySnapshotsAsHealthUsesPublicAlias(t *testing.T) {
 	assert.InDelta(t, 62.5, points[0].Rate, 0.001)
 }
 
+func TestLatestAvailabilityObservationKeepsSourceTimeWhenHistoryIsRefetched(t *testing.T) {
+	withAvailabilityDB(t)
+	now := common.GetTimestamp()
+	hour := now / 3600 * 3600
+	require.NoError(t, dbx.DB.Create([]ModelAvailabilitySnapshot{
+		{Model: "m", ChannelId: 7, BucketTs: hour - 3600, CreatedAt: now, Source: "local", Rate: 100},
+		{Model: "m", ChannelId: 7, BucketTs: hour, CreatedAt: now - 10, Source: "sub2api-monitor", Rate: 80},
+		{Model: "old", ChannelId: 7, BucketTs: now - 25*3600, CreatedAt: now, Source: "jk", Rate: 100},
+		{Model: "future", ChannelId: 7, BucketTs: now + 3600, CreatedAt: now, Source: "jk", Rate: 100},
+	}).Error)
+	rows, err := LoadLatestAvailabilityObservations(t.Context())
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "sub2api-monitor", rows[0].Source)
+	assert.Equal(t, hour, rows[0].BucketTs)
+	assert.Equal(t, now-10, rows[0].CreatedAt)
+}
+
 func TestLoadAvailabilitySnapshotsAsHealthCarriesStaticWeight(t *testing.T) {
 	withAvailabilityDB(t)
 	now := common.GetTimestamp()

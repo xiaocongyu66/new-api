@@ -41,6 +41,30 @@ type ModelAvailabilitySnapshot struct {
 
 func (ModelAvailabilitySnapshot) TableName() string { return "model_availability_snapshots" }
 
+// LoadLatestAvailabilityObservations preserves the observation hour and the
+// collection time separately: re-reading old upstream history is not a fresh
+// model success. The table is bounded to 24 hourly rows per channel/model.
+func LoadLatestAvailabilityObservations(ctx context.Context) ([]ModelAvailabilitySnapshot, error) {
+	now := common.GetTimestamp()
+	var rows []ModelAvailabilitySnapshot
+	if err := dbx.DB.WithContext(ctx).
+		Where("bucket_ts >= ? AND bucket_ts <= ?", now-modelAvailabilityTTL, now).
+		Order("channel_id ASC, model ASC, bucket_ts DESC, id DESC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	seen := make(map[unitKey]struct{})
+	out := make([]ModelAvailabilitySnapshot, 0, len(rows))
+	for _, row := range rows {
+		key := unitKey{row.ChannelId, row.Model}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
 const (
 	// modelAvailabilityTTL bounds how old a snapshot may be. A unit that stops
 	// being observed ages out within a day.

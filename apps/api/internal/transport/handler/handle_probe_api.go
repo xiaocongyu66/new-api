@@ -20,8 +20,19 @@ type probeOverviewChannel struct {
 	SuccessCount int64    `json:"success_count"`
 	TotalCount   int64    `json:"total_count"`
 	// Policy 是该渠道的探测策略；nil 表示未配置（不自动控制）。
-	Policy *dto.ChannelProbePolicy `json:"policy"`
-	Models []probeOverviewModel    `json:"models"`
+	Policy       *dto.ChannelProbePolicy `json:"policy"`
+	Models       []probeOverviewModel    `json:"models"`
+	Observations []probeObservation      `json:"observations"`
+}
+
+type probeObservation struct {
+	Model       string  `json:"model"`
+	Source      string  `json:"source"`
+	ObservedAt  int64   `json:"observed_at"`
+	CollectedAt int64   `json:"collected_at"`
+	SuccessRate float64 `json:"success_rate"`
+	LatencyMs   *int64  `json:"latency_ms"`
+	TtftMs      *int64  `json:"ttft_ms"`
 }
 
 type probeOverviewModel struct {
@@ -53,6 +64,20 @@ func GetProbeOverview(c contract.Context) {
 	for _, row := range rows {
 		byChannel[row.ChannelId] = append(byChannel[row.ChannelId], row)
 	}
+	observations, err := ops.LoadLatestAvailabilityObservations(c.Context())
+	if err != nil {
+		common.CtxApiError(c, err)
+		return
+	}
+	observedByChannel := make(map[int][]probeObservation)
+	for _, row := range observations {
+		observation := probeObservation{Model: row.Model, Source: row.Source, ObservedAt: row.BucketTs, CollectedAt: row.CreatedAt, SuccessRate: row.Rate, TtftMs: row.TtftMs}
+		if row.LatencyMs > 0 {
+			latency := row.LatencyMs
+			observation.LatencyMs = &latency
+		}
+		observedByChannel[row.ChannelId] = append(observedByChannel[row.ChannelId], observation)
+	}
 
 	out := make([]probeOverviewChannel, 0, len(channels))
 	for _, ch := range channels {
@@ -61,6 +86,10 @@ func GetProbeOverview(c contract.Context) {
 		}
 		// Models 恒为空数组而非 null：前端契约按数组消费。
 		oc := probeOverviewChannel{ChannelID: ch.Id, Name: ch.Name, Status: ch.Status, Models: make([]probeOverviewModel, 0)}
+		oc.Observations = observedByChannel[ch.Id]
+		if oc.Observations == nil {
+			oc.Observations = []probeObservation{}
+		}
 		if otherSettings := ch.GetOtherSettings(); otherSettings.ProbePolicy != nil {
 			policy := *otherSettings.ProbePolicy
 			policy.Normalize()
@@ -120,6 +149,8 @@ func GetProbeOverview(c contract.Context) {
 		"success": true,
 		"message": "",
 		"data": common.H{
+			"collection_mode":            "passive",
+			"inference_requests_per_run": 0,
 			"settings": common.H{
 				"auto_probe_enabled":        setting.AutoProbeEnabled,
 				"probe_interval_minutes":    setting.ProbeIntervalMinutes,

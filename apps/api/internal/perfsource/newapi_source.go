@@ -10,7 +10,9 @@ package perfsource
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
 
@@ -19,6 +21,8 @@ import (
 )
 
 type newAPISource struct{}
+
+var errNewAPIGroupAmbiguous = errors.New("upstream model series has multiple groups; channel group is unknown")
 
 func (newAPISource) Name() string { return "newapi" }
 
@@ -47,13 +51,30 @@ func (newAPISource) Fetch(ctx context.Context, channel *channelpkg.Channel) (map
 		Success bool `json:"success"`
 		Data    struct {
 			Models []struct {
-				ModelName   string  `json:"model_name"`
-				SuccessRate float64 `json:"success_rate"`
+				ModelName string `json:"model_name"`
 			} `json:"models"`
 		} `json:"data"`
 	}
 	if err := common.Unmarshal(body, &summary); err != nil {
 		return nil, fmt.Errorf("unparseable perf summary: %w", err)
+	}
+	if !summary.Success {
+		return nil, fmt.Errorf("upstream perf summary was not successful")
+	}
+	aliasUpstreams := make(map[string]string)
+	for _, model := range summary.Data.Models {
+		upstreamName := strings.TrimSpace(model.ModelName)
+		if upstreamName == "" {
+			continue
+		}
+		alias := localAlias(aliases, upstreamName)
+		if _, ok := declared[alias]; !ok {
+			continue
+		}
+		if existing, mapped := aliasUpstreams[alias]; mapped && existing != upstreamName {
+			return nil, fmt.Errorf("newapi public alias %q maps to multiple upstream models", alias)
+		}
+		aliasUpstreams[alias] = upstreamName
 	}
 
 	// 2) 逐个模型取逐小时序列（含 TTFT 与延迟）。
@@ -71,11 +92,6 @@ func (newAPISource) Fetch(ctx context.Context, channel *channelpkg.Channel) (map
 		if pErr != nil || len(points) == 0 {
 			common.SysLog(fmt.Sprintf("upstream series unavailable channel=%d model=%q err=%v points=%d",
 				channel.Id, upstreamName, pErr, len(points)))
-			// 单模型接口不可用时退回 summary 的 success_rate 单点，
-			// 至少保留该模型最近窗口的汇总值。
-			if m.SuccessRate >= 0 {
-				out[alias] = []Point{{Ts: 0, Rate: m.SuccessRate}}
-			}
 			continue
 		}
 		out[alias] = points
@@ -89,33 +105,67 @@ func (newAPISource) Fetch(ctx context.Context, channel *channelpkg.Channel) (map
 // fetchModelSeries 读取单模型接口的逐小时 series。
 func fetchModelSeries(ctx context.Context, channel *channelpkg.Channel, base, model string) ([]Point, error) {
 	target := base + "/api/perf-metrics?model=" + url.QueryEscape(model) + "&hours=24"
+	group := strings.TrimSpace(channel.GetOtherSettings().JKGroupID)
+	if group != "" {
+		target += "&group=" + url.QueryEscape(group)
+	}
 	body, err := getWithChannelKey(ctx, channel, target)
 	if err != nil {
 		return nil, err
 	}
-	return parseModelSeries(body)
+	return parseModelSeriesForGroup(body, group)
 }
 
 // parseModelSeries 解析单模型接口的逐小时序列。抽成纯函数以便单测：
 // HTTP/SSRF 之外的解析逻辑必须能独立验证。
 func parseModelSeries(body []byte) ([]Point, error) {
+	return parseModelSeriesForGroup(body, "")
+}
+
+func parseModelSeriesForGroup(body []byte, group string) ([]Point, error) {
+	type seriesPoint struct {
+		Ts         int64    `json:"ts"`
+		AvgTtftMs  *float64 `json:"avg_ttft_ms"`
+		AvgLatency *float64 `json:"avg_latency_ms"`
+		SuccessPct *float64 `json:"success_rate"`
+	}
 	var doc struct {
 		Success bool `json:"success"`
 		Data    struct {
-			Series []struct {
-				Ts         int64    `json:"ts"`
-				AvgTtftMs  *float64 `json:"avg_ttft_ms"`
-				AvgLatency *float64 `json:"avg_latency_ms"`
-				SuccessPct *float64 `json:"success_rate"`
-			} `json:"series"`
+			Series []seriesPoint `json:"series"`
+			Groups []struct {
+				Group  string        `json:"group"`
+				Series []seriesPoint `json:"series"`
+			} `json:"groups"`
 		} `json:"data"`
 	}
 	if err := common.Unmarshal(body, &doc); err != nil {
 		return nil, fmt.Errorf("unparseable model series: %w", err)
 	}
-	points := make([]Point, 0, len(doc.Data.Series))
-	for _, p := range doc.Data.Series {
-		if p.Ts <= 0 || p.SuccessPct == nil {
+	if !doc.Success {
+		return nil, fmt.Errorf("upstream model series was not successful")
+	}
+	series := doc.Data.Series
+	if group == "" && len(doc.Data.Groups) > 1 {
+		return nil, errNewAPIGroupAmbiguous
+	}
+	if group != "" {
+		series = nil
+		for _, candidate := range doc.Data.Groups {
+			if candidate.Group == group {
+				series = candidate.Series
+				break
+			}
+		}
+		if len(series) == 0 {
+			return nil, fmt.Errorf("upstream returned no series for the configured group")
+		}
+	} else if len(series) == 0 && len(doc.Data.Groups) == 1 {
+		series = doc.Data.Groups[0].Series
+	}
+	points := make([]Point, 0, len(series))
+	for _, p := range series {
+		if p.Ts <= 0 || p.SuccessPct == nil || math.IsNaN(*p.SuccessPct) || *p.SuccessPct < 0 || *p.SuccessPct > 100 {
 			continue // 没有时间桶或成功率的点无法落到具体小时
 		}
 		point := Point{Ts: p.Ts, Rate: *p.SuccessPct}

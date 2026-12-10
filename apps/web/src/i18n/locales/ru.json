@@ -6504,6 +6504,16 @@
     "Priority updated successfully": "Приоритет обновлён",
     "Key index": "Индекс ключа",
     "No isolation recorded. Every model on this channel is routable.": "Изоляция не зафиксирована. Все модели этого канала маршрутизируемы.",
-    "Per-model isolation state for:": "Состояние изоляции по моделям для:"
+    "Per-model isolation state for:": "Состояние изоляции по моделям для:",
+    "Upstream group ID or name": "ID или имя группы провайдера",
+    "Upstream group used for pricing and passive monitoring. Use the group ID for sub2api and JK, or the group name for new-api.": "Группа провайдера для цен и пассивного мониторинга. Для sub2api и JK укажите ID, для new-api — имя группы.",
+    "Passive observations": "Пассивные наблюдения",
+    "Observed at": "Время наблюдения",
+    "Collected at": "Время сбора",
+    "Upstream model statistics": "Статистика модели провайдера",
+    "Upstream group statistics": "Статистика группы провайдера",
+    "Upstream account requests": "Запросы аккаунта провайдера",
+    "Public monitor": "Публичный мониторинг",
+    "Collects existing upstream statistics and local request history without sending model requests.": "Собирает готовую статистику провайдера и локальную историю без вызовов моделей."
   }
 }

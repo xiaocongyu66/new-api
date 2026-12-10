@@ -6504,6 +6504,16 @@
     "Priority updated successfully": "優先度を更新しました",
     "Key index": "キーインデックス",
     "No isolation recorded. Every model on this channel is routable.": "隔離の記録はありません。このチャネルの全モデルがルーティング可能です。",
-    "Per-model isolation state for:": "モデル別の隔離状態："
+    "Per-model isolation state for:": "モデル別の隔離状態：",
+    "Upstream group ID or name": "上流グループの ID または名前",
+    "Upstream group used for pricing and passive monitoring. Use the group ID for sub2api and JK, or the group name for new-api.": "価格と受動監視に使う上流グループ。sub2api と JK は ID、new-api はグループ名を指定します。",
+    "Passive observations": "受動観測",
+    "Observed at": "観測日時",
+    "Collected at": "取得日時",
+    "Upstream model statistics": "上流モデルの統計",
+    "Upstream group statistics": "上流グループの統計",
+    "Upstream account requests": "上流アカウントのリクエスト",
+    "Public monitor": "公開モニター",
+    "Collects existing upstream statistics and local request history without sending model requests.": "モデルを呼び出さず、上流の既存統計とローカルのリクエスト履歴を取得します。"
   }
 }
