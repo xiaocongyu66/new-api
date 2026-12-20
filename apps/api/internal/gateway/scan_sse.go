@@ -357,10 +357,22 @@ func StreamScannerHandler(
 		if err := scanner.Err(); err != nil {
 			if err != io.EOF {
 				logger.LogError(c.Context(), "scanner error: "+err.Error())
-				info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonScannerErr, err)
+				// A client disconnect cancels the request context, which in turn
+				// aborts the upstream body read with context.Canceled. Attribute
+				// that race to the client instead of classifying it as an
+				// upstream cut.
+				if ctxErr := c.Context().Err(); ctxErr != nil {
+					info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonClientGone, ctxErr)
+				} else {
+					info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonScannerErr, err)
+				}
 			}
 		}
-		info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonEOF, nil)
+		if ctxErr := c.Context().Err(); ctxErr != nil {
+			info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonClientGone, ctxErr)
+		} else {
+			info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonEOF, nil)
+		}
 	})
 
 	// 主循环等待完成或超时
