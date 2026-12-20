@@ -20,7 +20,10 @@ import (
 	"github.com/QuantumNous/new-api/internal/common"
 	"github.com/QuantumNous/new-api/internal/common/dbx"
 	"github.com/QuantumNous/new-api/internal/constant"
+	"github.com/QuantumNous/new-api/internal/dbinfra"
+	"github.com/QuantumNous/new-api/internal/egress"
 	"github.com/QuantumNous/new-api/internal/identity"
+	relaycommon "github.com/QuantumNous/new-api/internal/relay/common"
 	"github.com/QuantumNous/new-api/internal/settings"
 	"github.com/QuantumNous/new-api/internal/transport/contract"
 	"github.com/QuantumNous/new-api/internal/transport/fiberadapter"
@@ -35,6 +38,7 @@ import (
 )
 
 var smokeUserSeq atomic.Int64
+var smokeTokenEncodersOnce sync.Once
 
 type smokeEnv struct {
 	t           *testing.T
@@ -61,6 +65,9 @@ func newSmokeEnv(t *testing.T) *smokeEnv {
 	prevMem := common.MemoryCacheEnabled
 	prevLogConsume := common.LogConsumeEnabled
 	prevMainDB, prevLogDBType := common.MainDatabaseType(), common.LogDatabaseType()
+	prevStreamingTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	smokeTokenEncodersOnce.Do(relaycommon.InitTokenEncoders)
 
 	savedRatios := map[string]string{
 		"model_ratio":        ratio_setting.ModelRatio2JSONString(),
@@ -104,6 +111,7 @@ func newSmokeEnv(t *testing.T) *smokeEnv {
 		common.MemoryCacheEnabled = prevMem
 		common.LogConsumeEnabled = prevLogConsume
 		common.SetDatabaseTypes(prevMainDB, prevLogDBType)
+		constant.StreamingTimeout = prevStreamingTimeout
 		channel.SelectChannel = prevSelectChannel
 		_ = ratio_setting.UpdateModelRatioByJSONString(savedRatios["model_ratio"])
 		_ = ratio_setting.UpdateModelPriceByJSONString(savedRatios["model_price"])
@@ -164,6 +172,11 @@ func newSmokeEnv(t *testing.T) *smokeEnv {
 		&channel.Vendor{},
 		&channel.GatewayConfigRevision{},
 		&channel.GatewayConfigOutbox{},
+		&channel.ModelAliasDispatchPolicy{},
+		&channel.ModelAliasContextRoute{},
+		&channel.JailbreakProfile{},
+		&egress.ProxyNode{},
+		&dbinfra.Option{},
 		&usage.Log{},
 		&usage.QuotaData{},
 		&usage.UserInsightClientBan{},

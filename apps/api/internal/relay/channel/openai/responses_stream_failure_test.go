@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/QuantumNous/new-api/internal/common"
@@ -16,8 +17,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+var responsesTestTokenEncoders sync.Once
+
 func runResponsesFailureStream(t *testing.T, events ...string) (*relaycommon.RelayInfo, *dto.Usage, int) {
 	t.Helper()
+	responsesTestTokenEncoders.Do(relaycommon.InitTokenEncoders)
 	oldTimeout := constant.StreamingTimeout
 	constant.StreamingTimeout = 30
 	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
