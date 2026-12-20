@@ -121,7 +121,13 @@ func (s *BillingSession) Refund(c contract.Context) {
 			common.SysLog("error refunding billing source: " + err.Error())
 		}
 		if extraReserved > 0 && funding.Source() == settlecore.BillingSourceSubscription && subscriptionId > 0 {
-			if err := PostConsumeUserSubscriptionDelta(subscriptionId, -int64(extraReserved)); err != nil {
+			if sub, ok := funding.(*SubscriptionFunding); ok {
+				// ReleaseExtra also rolls back quota-scoped entitlement rows;
+				// a raw shared-pool delta would leave their used count inflated.
+				if err := sub.ReleaseExtra(extraReserved); err != nil {
+					common.SysLog("error refunding subscription extra reserved quota: " + err.Error())
+				}
+			} else if err := PostConsumeUserSubscriptionDelta(subscriptionId, -int64(extraReserved)); err != nil {
 				common.SysLog("error refunding subscription extra reserved quota: " + err.Error())
 			}
 		}

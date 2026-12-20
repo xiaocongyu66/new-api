@@ -86,6 +86,12 @@ func OaiResponsesStreamHandler(c contract.Context, info *relaycommon.RelayInfo, 
 	var responseTextBuilder strings.Builder
 	imageCounter := &relaycommon.ImageGenerationCallCounter{}
 	imageCommitted := false
+	var streamFailed bool
+	var sawText bool
+	var sawToolCall bool
+	var sawMedia bool
+	var sentAny bool
+	var streamErr *types.NewAPIError
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 
@@ -93,8 +99,16 @@ func OaiResponsesStreamHandler(c contract.Context, info *relaycommon.RelayInfo, 
 		var streamResponse dto.ResponsesStreamResponse
 		if err := common.UnmarshalJsonStr(data, &streamResponse); err != nil {
 			logger.LogError(c.Context(), "failed to unmarshal stream response: "+err.Error())
-			sr.Error(err)
+			streamFailed = true
+			streamErr = types.NewOpenAIError(fmt.Errorf("invalid responses stream event: %w", err), types.ErrorCodeBadResponse, http.StatusBadGateway)
+			sr.Stop(err)
 			return
+		}
+		if streamResponse.Type == "response.failed" || streamResponse.Type == "response.error" {
+			streamFailed = true
+		}
+		if data != "" {
+			sentAny = true
 		}
 		sendResponsesStreamData(c, streamResponse, data)
 		switch streamResponse.Type {
@@ -135,25 +149,38 @@ func OaiResponsesStreamHandler(c contract.Context, info *relaycommon.RelayInfo, 
 				imageCounter.Commit(info)
 				imageCommitted = true
 			}
-		case "response.failed", "response.incomplete", "response.cancelled", "response.canceled":
+		case "response.failed", "response.error", "response.incomplete", "response.cancelled", "response.canceled":
 			if !imageCommitted {
 				imageCounter.Reset()
 				imageCounter.Commit(info)
 				imageCommitted = true
 			}
+			if streamResponse.Type == "response.failed" || streamResponse.Type == "response.error" {
+				sr.Stop(nil)
+				return
+			}
 		case "response.output_text.delta":
 			// 处理输出文本
+			if streamResponse.Delta != "" {
+				sawText = true
+			}
 			responseTextBuilder.WriteString(streamResponse.Delta)
 		case dto.ResponsesOutputTypeItemDone:
 			if streamResponse.Item != nil {
 				switch streamResponse.Item.Type {
 				case dto.BuildInCallWebSearchCall:
 					info.CountBillableToolCall(dto.BuildInCallWebSearchCall, "")
+					sawToolCall = true
 				case dto.BuildInCallFileSearchCall:
 					info.CountBillableToolCall(dto.BuildInCallFileSearchCall, "")
+					sawToolCall = true
 				case dto.BuildInCallFunctionCall:
 					info.CountBillableToolCall(dto.BuildInCallFunctionCall, streamResponse.Item.Name)
+					sawToolCall = true
 				case dto.ResponsesOutputTypeImageGenerationCall:
+					if streamResponse.Item.Result != "" {
+						sawMedia = true
+					}
 					if !imageCommitted {
 						imageCounter.Observe(streamResponse.Item, streamResponse.OutputIndex)
 					}
@@ -161,6 +188,27 @@ func OaiResponsesStreamHandler(c contract.Context, info *relaycommon.RelayInfo, 
 			}
 		}
 	})
+
+	info.StreamContentObserved = true
+	info.StreamSawTextContent = sawText
+	info.StreamSawToolCall = sawToolCall
+	info.StreamSawMediaContent = sawMedia
+
+	if streamFailed && !info.StreamSawFinishReason && !sawText && !sawToolCall && !sawMedia {
+		if !sentAny && streamErr != nil {
+			// Nothing reached the client: let Relay retry another channel or
+			// return the error, refunding the pre-consume.
+			return nil, streamErr
+		}
+		// Nothing reachable by the user was delivered: the failed event must
+		// not turn into a charge. Zero usage settles to a full refund while
+		// SettledUpstreamFailure marks the attempt as a channel failure.
+		info.SettledUpstreamFailure = true
+		return &dto.Usage{}, nil
+	}
+	if streamFailed && !info.StreamSawFinishReason {
+		info.StreamCutOverride = "upstream"
+	}
 
 	if usage.CompletionTokens == 0 {
 		// 计算输出文本的 token 数量

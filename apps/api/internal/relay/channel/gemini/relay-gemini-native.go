@@ -28,6 +28,9 @@ func GeminiTextGenerationHandler(c contract.Context, info *relaycommon.RelayInfo
 
 	logger.LogDebug(c.Context(), "Gemini native response body: %s", responseBody)
 
+	if apiErr := geminiErrorFromBody(responseBody); apiErr != nil {
+		return nil, apiErr
+	}
 	// 解析为 Gemini 原生响应格式
 	var geminiResponse dto.GeminiChatResponse
 	err = common.Unmarshal(responseBody, &geminiResponse)

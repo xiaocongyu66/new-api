@@ -20,7 +20,34 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/tidwall/gjson"
 )
+
+// geminiErrorFromJSON recognizes an upstream error object carried inside a
+// Gemini json/SSE payload. Resellers and rotating upstreams can answer 200 with
+// {"error":...}; without this check the empty candidates path treats the
+// failure as an empty completion and still settles a charge.
+func geminiErrorFromJSON(node gjson.Result) *types.NewAPIError {
+	if !node.Exists() || node.Type == gjson.Null {
+		return nil
+	}
+	message := node.Get("message").String()
+	if message == "" {
+		message = node.String()
+	}
+	if message == "" {
+		message = "upstream gemini error"
+	}
+	status := http.StatusBadGateway
+	if code := int(node.Get("code").Int()); code >= 400 && code <= 599 {
+		status = code
+	}
+	return types.NewOpenAIError(fmt.Errorf("upstream gemini error: %s", message), types.ErrorCodeBadResponse, status)
+}
+
+func geminiErrorFromBody(body []byte) *types.NewAPIError {
+	return geminiErrorFromJSON(gjson.GetBytes(body, "error"))
+}
 
 func buildUsageFromGeminiMetadata(metadata *dto.GeminiUsageMetadata, fallbackPromptTokens int) dto.Usage {
 	usage := relayconvert.UsageFromGeminiMetadata(metadata, fallbackPromptTokens)
@@ -154,11 +181,19 @@ func geminiStreamHandler(c contract.Context, info *relaycommon.RelayInfo, resp *
 	var sawToolCall bool
 	var sawMedia bool
 	var finishReason string
+	var streamError *types.NewAPIError
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
+		if apiErr := geminiErrorFromJSON(gjson.Get(data, "error")); apiErr != nil {
+			streamError = apiErr
+			sr.Stop(apiErr)
+			return
+		}
 		var geminiResponse dto.GeminiChatResponse
 		if err := common.UnmarshalJsonStr(data, &geminiResponse); err != nil {
-			sr.Stop(fmt.Errorf("unmarshal: %w", err))
+			apiErr := types.NewOpenAIError(fmt.Errorf("invalid gemini stream chunk: %w", err), types.ErrorCodeBadResponse, http.StatusBadGateway)
+			streamError = apiErr
+			sr.Stop(apiErr)
 			return
 		}
 
@@ -207,6 +242,20 @@ func geminiStreamHandler(c contract.Context, info *relaycommon.RelayInfo, resp *
 	info.StreamSawToolCall = sawToolCall
 	info.StreamFinishReason = finishReason
 	info.StreamSawMediaContent = sawMedia
+
+	if streamError != nil {
+		if !sawText && !sawToolCall && !sawMedia && imageCount == 0 {
+			if info.SendResponseCount > 0 {
+				streamError = types.NewOpenAIError(streamError.Err, streamError.GetErrorCode(), streamError.StatusCode, types.ErrOptionWithSkipRetry())
+			}
+			return nil, streamError
+		}
+		// Output already reached the client: bill it as an upstream cut instead
+		// of a completed answer, unless the upstream declared completion first.
+		if finishReason == "" {
+			info.StreamCutOverride = "upstream"
+		}
+	}
 
 	if !hasBillableUsageMetadata {
 		if info.ReceivedResponseCount > 0 {
@@ -339,6 +388,9 @@ func GeminiChatHandler(c contract.Context, info *relaycommon.RelayInfo, resp *ht
 	}
 	egress.CloseResponseBodyGracefully(resp)
 	logger.LogDebug(c.Context(), "Gemini response body: %s", responseBody)
+	if apiErr := geminiErrorFromBody(responseBody); apiErr != nil {
+		return nil, apiErr
+	}
 	var geminiResponse dto.GeminiChatResponse
 	err = common.Unmarshal(responseBody, &geminiResponse)
 	if err != nil {
@@ -363,39 +415,20 @@ func GeminiChatHandler(c contract.Context, info *relaycommon.RelayInfo, resp *ht
 		}
 	}
 	if len(geminiResponse.Candidates) == 0 {
-		usage := buildUsageFromGeminiResponse(c, info, &geminiResponse)
-
-		var newAPIError *types.NewAPIError
 		if geminiResponse.PromptFeedback != nil && geminiResponse.PromptFeedback.BlockReason != nil {
 			common.SetContextKey(c, constant.ContextKeyAdminRejectReason, fmt.Sprintf("gemini_block_reason=%s", *geminiResponse.PromptFeedback.BlockReason))
-			newAPIError = types.NewOpenAIError(
+			return nil, types.NewOpenAIError(
 				errors.New("request blocked by Gemini API: "+*geminiResponse.PromptFeedback.BlockReason),
 				types.ErrorCodePromptBlocked,
 				http.StatusBadRequest,
 			)
-		} else {
-			common.SetContextKey(c, constant.ContextKeyAdminRejectReason, "gemini_empty_candidates")
-			newAPIError = types.NewOpenAIError(
-				errors.New("empty response from Gemini API"),
-				types.ErrorCodeEmptyResponse,
-				http.StatusInternalServerError,
-			)
 		}
-
-		relaycommon.ResetStatusCode(newAPIError, c.GetString("status_code_mapping"))
-
-		switch info.RelayFormat {
-		case types.RelayFormatClaude:
-			c.JSON(newAPIError.StatusCode, map[string]any{
-				"type":  "error",
-				"error": newAPIError.ToClaudeError(),
-			})
-		default:
-			c.JSON(newAPIError.StatusCode, map[string]any{
-				"error": newAPIError.ToOpenAIError(),
-			})
-		}
-		return &usage, nil
+		common.SetContextKey(c, constant.ContextKeyAdminRejectReason, "gemini_empty_candidates")
+		return nil, types.NewOpenAIError(
+			errors.New("empty response from Gemini API"),
+			types.ErrorCodeEmptyResponse,
+			http.StatusInternalServerError,
+		)
 	}
 	fullTextResponse := responseGeminiChat2OpenAI(c, &geminiResponse)
 	fullTextResponse.Model = info.UpstreamModelName

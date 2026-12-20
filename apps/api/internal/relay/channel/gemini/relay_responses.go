@@ -27,23 +27,25 @@ func GeminiResponsesHandler(c contract.Context, info *relaycommon.RelayInfo, res
 	}
 	logger.LogDebug(c.Context(), "Gemini responses response body: %s", responseBody)
 
+	if apiErr := geminiErrorFromBody(responseBody); apiErr != nil {
+		return nil, apiErr
+	}
 	var geminiResponse dto.GeminiChatResponse
 	if err := common.Unmarshal(responseBody, &geminiResponse); err != nil {
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
 	}
 	markGeminiGoogleSearchCall(c, &geminiResponse)
 	if len(geminiResponse.Candidates) == 0 {
-		usage := buildUsageFromGeminiResponse(c, info, &geminiResponse)
 		if geminiResponse.PromptFeedback != nil && geminiResponse.PromptFeedback.BlockReason != nil {
 			common.SetContextKey(c, constant.ContextKeyAdminRejectReason, fmt.Sprintf("gemini_block_reason=%s", *geminiResponse.PromptFeedback.BlockReason))
-			return &usage, types.NewOpenAIError(
+			return nil, types.NewOpenAIError(
 				errors.New("request blocked by Gemini API: "+*geminiResponse.PromptFeedback.BlockReason),
 				types.ErrorCodePromptBlocked,
 				http.StatusBadRequest,
 			)
 		}
 		common.SetContextKey(c, constant.ContextKeyAdminRejectReason, "gemini_empty_candidates")
-		return &usage, types.NewOpenAIError(
+		return nil, types.NewOpenAIError(
 			errors.New("empty response from Gemini API"),
 			types.ErrorCodeEmptyResponse,
 			http.StatusInternalServerError,

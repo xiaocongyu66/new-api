@@ -63,7 +63,12 @@ func SetRelayRouter(router contract.Engine) {
 	playgroundRouter := router.Group("/pg")
 	playgroundRouter.Use(middleware.RouteTag("relay"))
 	playgroundRouter.Use(middleware.SystemPerformanceCheck())
-	playgroundRouter.Use(security.UserAuth(), middleware.Distribute())
+	playgroundRouter.Use(security.UserAuth())
+	// Playground requests must pass the same relay gates as a normal API call.
+	playgroundRouter.Use(middleware.ModelRequestRateLimit())
+	playgroundRouter.Use(middleware.UserInsight())
+	playgroundRouter.Use(middleware.InsightClientBan())
+	playgroundRouter.Use(middleware.Distribute())
 	{
 		playgroundRouter.POST("/chat/completions", handler.Playground)
 	}
