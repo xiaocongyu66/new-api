@@ -141,7 +141,7 @@ func newSmokeEnv(t *testing.T) *smokeEnv {
 	common.MemoryCacheEnabled = true
 	common.LogConsumeEnabled = true
 	dbx.InitColumns()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", strings.ReplaceAll(t.Name(), "/", "_"))
+	dsn := fmt.Sprintf("file:%s_%d?mode=memory&cache=shared", strings.ReplaceAll(t.Name(), "/", "_"), userID)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB, err := db.DB()
@@ -818,48 +818,52 @@ func TestPlaygroundSmokeBillingPolicies(t *testing.T) {
 	})
 
 	t.Run("non-stream OpenAI empty choices charges empty multiplier", func(t *testing.T) {
-		env := newSmokeEnv(t)
-		env.setEmptyMultiplier(0.1)
-		env.setUpstream(func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, http.StatusOK, `{"id":"chatcmpl-empty","object":"chat.completion","created":11,"model":"smoke","choices":[],"usage":{"prompt_tokens":100,"completion_tokens":0,"total_tokens":100}}`)
-		})
 		for _, kind := range []string{"playground", "api"} {
-			startWallet := env.walletQuota()
-			var status int
-			var body string
-			if kind == "playground" {
-				status, body, _ = env.playground("smoke-ratio", false)
-			} else {
-				status, body, _ = env.api("smoke-ratio", false)
-			}
-			require.Equal(t, http.StatusOK, status, body)
-			requireEventuallyWallet(t, env, startWallet-10)
-			logs := env.consumeLogs()
-			require.NotEmpty(t, logs)
-			assert.Contains(t, logs[len(logs)-1].Other, `"empty_response_multiplier":0.1`)
+			t.Run(kind, func(t *testing.T) {
+				env := newSmokeEnv(t)
+				env.setEmptyMultiplier(0.1)
+				env.setUpstream(func(w http.ResponseWriter, r *http.Request) {
+					writeJSON(w, http.StatusOK, `{"id":"chatcmpl-empty","object":"chat.completion","created":11,"model":"smoke","choices":[],"usage":{"prompt_tokens":100,"completion_tokens":0,"total_tokens":100}}`)
+				})
+				startWallet := env.walletQuota()
+				var status int
+				var body string
+				if kind == "playground" {
+					status, body, _ = env.playground("smoke-ratio", false)
+				} else {
+					status, body, _ = env.api("smoke-ratio", false)
+				}
+				require.Equal(t, http.StatusOK, status, body)
+				requireEventuallyWallet(t, env, startWallet-10)
+				logs := env.consumeLogs()
+				require.NotEmpty(t, logs)
+				assert.Contains(t, logs[len(logs)-1].Other, `"empty_response_multiplier":0.1`)
+			})
 		}
 	})
 
 	t.Run("non-stream Gemini empty candidates charges empty multiplier", func(t *testing.T) {
-		env := newSmokeEnv(t)
-		env.setEmptyMultiplier(0.1)
-		env.setUpstream(func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, http.StatusOK, `{"candidates":[],"usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":0,"totalTokenCount":100}}`)
-		})
 		for _, kind := range []string{"playground", "api"} {
-			startWallet := env.walletQuota()
-			var status int
-			var body string
-			if kind == "playground" {
-				status, body, _ = env.playground("smoke-gemini", false)
-			} else {
-				status, body, _ = env.api("smoke-gemini", false)
-			}
-			require.Equal(t, http.StatusOK, status, body)
-			requireEventuallyWallet(t, env, startWallet-10)
-			logs := env.consumeLogs()
-			require.NotEmpty(t, logs)
-			assert.Contains(t, logs[len(logs)-1].Other, `"empty_response_multiplier":0.1`)
+			t.Run(kind, func(t *testing.T) {
+				env := newSmokeEnv(t)
+				env.setEmptyMultiplier(0.1)
+				env.setUpstream(func(w http.ResponseWriter, r *http.Request) {
+					writeJSON(w, http.StatusOK, `{"candidates":[],"usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":0,"totalTokenCount":100}}`)
+				})
+				startWallet := env.walletQuota()
+				var status int
+				var body string
+				if kind == "playground" {
+					status, body, _ = env.playground("smoke-gemini", false)
+				} else {
+					status, body, _ = env.api("smoke-gemini", false)
+				}
+				require.Equal(t, http.StatusOK, status, body)
+				requireEventuallyWallet(t, env, startWallet-10)
+				logs := env.consumeLogs()
+				require.NotEmpty(t, logs)
+				assert.Contains(t, logs[len(logs)-1].Other, `"empty_response_multiplier":0.1`)
+			})
 		}
 	})
 
@@ -872,21 +876,23 @@ func TestPlaygroundSmokeBillingPolicies(t *testing.T) {
 			{completionTokens: 700, multiplier: 0.5},
 			{completionTokens: 1200, multiplier: 0.9},
 		} {
-			env := newSmokeEnv(t)
-			env.setUpstream(func(w http.ResponseWriter, r *http.Request) {
-				writeJSON(w, http.StatusOK, fmt.Sprintf(
-					`{"id":"chatcmpl-reasoning","object":"chat.completion","created":11,"model":"smoke","choices":[{"index":0,"message":{"role":"assistant","content":"","reasoning_content":"thinking"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":%d,"total_tokens":%d}}`,
-					tc.completionTokens, 100+tc.completionTokens))
+			t.Run(fmt.Sprintf("%d_tokens", tc.completionTokens), func(t *testing.T) {
+				env := newSmokeEnv(t)
+				env.setUpstream(func(w http.ResponseWriter, r *http.Request) {
+					writeJSON(w, http.StatusOK, fmt.Sprintf(
+						`{"id":"chatcmpl-reasoning","object":"chat.completion","created":11,"model":"smoke","choices":[{"index":0,"message":{"role":"assistant","content":"","reasoning_content":"thinking"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":%d,"total_tokens":%d}}`,
+						tc.completionTokens, 100+tc.completionTokens))
+				})
+				startWallet := env.walletQuota()
+				status, body, _ := env.playground("smoke-ratio", false)
+				require.Equal(t, http.StatusOK, status, body)
+				wantQuota := 100 + int(float64(tc.completionTokens)*tc.multiplier)
+				requireEventuallyWallet(t, env, startWallet-wantQuota)
+				logs := env.consumeLogs()
+				require.NotEmpty(t, logs)
+				assert.Contains(t, logs[len(logs)-1].Other, `"stream_cut":"upstream"`)
+				assert.Contains(t, logs[len(logs)-1].Other, fmt.Sprintf(`"truncated_response_multiplier":%g`, tc.multiplier))
 			})
-			startWallet := env.walletQuota()
-			status, body, _ := env.playground("smoke-ratio", false)
-			require.Equal(t, http.StatusOK, status, body)
-			wantQuota := 100 + int(float64(tc.completionTokens)*tc.multiplier)
-			requireEventuallyWallet(t, env, startWallet-wantQuota)
-			logs := env.consumeLogs()
-			require.NotEmpty(t, logs)
-			assert.Contains(t, logs[len(logs)-1].Other, `"stream_cut":"upstream"`)
-			assert.Contains(t, logs[len(logs)-1].Other, fmt.Sprintf(`"truncated_response_multiplier":%g`, tc.multiplier))
 		}
 	})
 
