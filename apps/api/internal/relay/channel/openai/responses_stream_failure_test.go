@@ -44,10 +44,9 @@ func runResponsesFailureStream(t *testing.T, events ...string) (*relaycommon.Rel
 		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
 	}
 
-	usageAny, apiErr := OaiResponsesStreamHandler(cc, info, resp)
+	usage, apiErr := OaiResponsesStreamHandler(cc, info, resp)
 	require.Nil(t, apiErr)
-	usage, ok := usageAny.(*dto.Usage)
-	require.True(t, ok)
+	require.NotNil(t, usage)
 	return info, usage, usage.TotalTokens
 }
 
@@ -93,11 +92,10 @@ func TestOaiResponsesStreamHandlerMalformedEventBeforeOutput(t *testing.T) {
 		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
 	}
 
-	usageAny, apiErr := OaiResponsesStreamHandler(cc, info, resp)
+	usage, apiErr := OaiResponsesStreamHandler(cc, info, resp)
 
 	require.Nil(t, apiErr)
-	usage, ok := usageAny.(*dto.Usage)
-	require.True(t, ok)
+	require.NotNil(t, usage)
 	assert.Zero(t, usage.TotalTokens)
 	assert.True(t, info.SettledUpstreamFailure)
 }
