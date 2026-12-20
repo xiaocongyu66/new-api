@@ -227,7 +227,7 @@ func Relay(c contract.Context, relayFormat types.RelayFormat) {
 		Ctx:           c,
 		TokenGroup:    relayInfo.TokenGroup,
 		ModelName:     relayInfo.OriginModelName,
-		RequestPath:   c.Path(),
+		RequestPath:   relayconstant.NormalizeRelayPath(c.Path()),
 		Retry:         common.GetPointer(0),
 		ExcludeRoutes: make(map[catalog.RouteKey]bool),
 	}
@@ -1045,7 +1045,7 @@ func RelayTask(c contract.Context) {
 		Ctx:           c,
 		TokenGroup:    relayInfo.TokenGroup,
 		ModelName:     relayInfo.OriginModelName,
-		RequestPath:   c.Path(),
+		RequestPath:   relayconstant.NormalizeRelayPath(c.Path()),
 		Retry:         common.GetPointer(0),
 		ExcludeRoutes: make(map[catalog.RouteKey]bool),
 	}

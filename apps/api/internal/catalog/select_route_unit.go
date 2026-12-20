@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/internal/common"
 	"github.com/QuantumNous/new-api/internal/common/dbx"
 	"github.com/QuantumNous/new-api/internal/constant"
+	relayconstant "github.com/QuantumNous/new-api/internal/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 )
@@ -533,7 +534,7 @@ func candidatePassesChannelChecks(channel *Channel, c routeCandidate, requestPat
 	}
 	// Advanced Custom path filtering
 	if requestPath != "" && channel.Type == constant.ChannelTypeAdvancedCustom && advancedConfig != nil {
-		if !advancedConfig.SupportsPathForModel(requestPath, alias) {
+		if !advancedConfig.SupportsPathForModel(relayconstant.NormalizeRelayPath(requestPath), alias) {
 			return false
 		}
 	}

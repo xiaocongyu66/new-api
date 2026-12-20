@@ -56,6 +56,28 @@ const (
 	RelayModeAlphaSearch
 )
 
+// NormalizeRelayPath maps the dashboard playground's private request path to
+// the public API path it relays as. Channel selection, affinity rules and
+// provider route matching must see the path a normal API client sends, or a
+// /pg/chat/completions request is invisible to /v1 route configuration.
+func NormalizeRelayPath(path string) string {
+	if strings.HasPrefix(path, "/pg/") {
+		return "/v1" + strings.TrimPrefix(path, "/pg")
+	}
+	return path
+}
+
+// NormalizeRelayURI applies NormalizeRelayPath to the path part of a request
+// URI while preserving any query string.
+func NormalizeRelayURI(uri string) string {
+	path, query, hasQuery := strings.Cut(uri, "?")
+	normalized := NormalizeRelayPath(path)
+	if !hasQuery {
+		return normalized
+	}
+	return normalized + "?" + query
+}
+
 func Path2RelayMode(path string) int {
 	relayMode := RelayModeUnknown
 	if strings.HasPrefix(path, "/v1/chat/completions") || strings.HasPrefix(path, "/pg/chat/completions") {

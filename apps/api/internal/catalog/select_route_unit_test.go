@@ -421,6 +421,13 @@ func TestSelectRouteUnit_AdvancedCustomPathFilter(t *testing.T) {
 	require.NotNil(t, selected)
 	assert.Equal(t, 1010, selected.ChannelId)
 
+	// Playground requests arrive on /pg/chat/completions but relay as
+	// /v1/chat/completions; path-matched routing must treat them the same.
+	selected, err = SelectRouteUnit(group, alias, "/pg/chat/completions", 0, nil, 0, rnd)
+	require.NoError(t, err)
+	require.NotNil(t, selected)
+	assert.Equal(t, 1010, selected.ChannelId)
+
 	// Request to /v1/embeddings should only select ch2
 	selected, err = SelectRouteUnit(group, alias, "/v1/embeddings", 0, nil, 0, rnd)
 	require.NoError(t, err)

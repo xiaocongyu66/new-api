@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/QuantumNous/new-api/internal/common"
 	"github.com/QuantumNous/new-api/internal/common/cachex"
+	relayconstant "github.com/QuantumNous/new-api/internal/relay/constant"
 	"github.com/QuantumNous/new-api/internal/transport/contract"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
@@ -548,7 +549,7 @@ func GetPreferredChannelByAffinity(c contract.Context, modelName string, usingGr
 	}
 	path := ""
 	if c != nil {
-		path = c.Path()
+		path = relayconstant.NormalizeRelayPath(c.Path())
 	}
 	userAgent := ""
 	if c != nil {

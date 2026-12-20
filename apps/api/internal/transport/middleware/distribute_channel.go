@@ -39,6 +39,7 @@ type ModelRequest struct {
 func Distribute() func(c contract.Context) {
 	return func(c contract.Context) {
 		var route *catalog.SelectedRoute
+		requestPath := relayconstant.NormalizeRelayPath(c.Path())
 		channelId, ok := common.GetCtxKey(c, constant.ContextKeyTokenSpecificChannelId)
 		modelRequest, shouldSelectChannel, err := getModelRequest(c)
 		if err != nil {
@@ -119,7 +120,7 @@ func Distribute() func(c contract.Context) {
 					affinityUsable := false
 					preferred, err := catalog.CacheGetChannel(preferredChannelID)
 					if err == nil && preferred != nil && preferred.Status == common.ChannelStatusEnabled &&
-						channelSupportsRequestPath(preferred, c.Path(), modelRequest.Model) {
+						channelSupportsRequestPath(preferred, requestPath, modelRequest.Model) {
 						if usingGroup == "auto" {
 							userGroup := common.GetCtxKeyString(c, constant.ContextKeyUserGroup)
 							autoGroups := catalog.GetRequestAutoGroups(c, userGroup)
@@ -162,7 +163,7 @@ func Distribute() func(c contract.Context) {
 						Ctx:           c,
 						ModelName:     modelRequest.Model,
 						TokenGroup:    usingGroup,
-						RequestPath:   c.Path(),
+						RequestPath:   requestPath,
 						Retry:         common.GetPointer(0),
 						ExcludeRoutes: make(map[catalog.RouteKey]bool),
 						InputTokens:   modelRequest.InputTokens,
