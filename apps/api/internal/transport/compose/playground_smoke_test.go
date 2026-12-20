@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -873,6 +874,75 @@ func TestPlaygroundSmokeBillingPolicies(t *testing.T) {
 	}
 }
 
+// TestPlaygroundSmokeClientCutChargesFullPrice drives a real client disconnect
+// mid-stream against a blocking fake upstream: the user abandoned the request,
+// so the delivered output is charged at full price and logged as a client cut.
+func TestPlaygroundSmokeClientCutChargesFullPrice(t *testing.T) {
+	env := newSmokeEnv(t)
+	upstreamSawCancel := make(chan struct{})
+	env.setUpstream(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		flusher, _ := w.(http.Flusher)
+		_, _ = io.WriteString(w, "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"smoke\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"partial answer\"}}]}\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+		select {
+		case <-r.Context().Done():
+			close(upstreamSawCancel)
+		case <-time.After(5 * time.Second):
+		}
+	})
+
+	raw, err := common.Marshal(map[string]any{
+		"model":    "smoke-ratio",
+		"group":    "default",
+		"stream":   true,
+		"messages": []map[string]any{{"role": "user", "content": "hi"}},
+	})
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, env.baseURL+"/pg/chat/completions", bytes.NewReader(raw))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", env.sessionAuth)
+
+	startWallet := env.walletQuota()
+	resp, err := env.client.Do(req)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	reader := bufio.NewReader(resp.Body)
+	for {
+		line, readErr := reader.ReadString('\n')
+		require.NoError(t, readErr)
+		if strings.HasPrefix(line, "data:") {
+			break
+		}
+	}
+	// The client abandons the stream after receiving partial output.
+	cancel()
+	_ = resp.Body.Close()
+	select {
+	case <-upstreamSawCancel:
+	case <-time.After(4 * time.Second):
+		t.Fatal("gateway did not cancel the upstream stream after client disconnect")
+	}
+
+	require.Eventually(t, func() bool {
+		return env.walletQuota() < startWallet
+	}, 3*time.Second, 20*time.Millisecond, "client cut keeps the full price charge")
+	require.Eventually(t, func() bool {
+		logs := env.consumeLogs()
+		return len(logs) > 0 && strings.Contains(logs[len(logs)-1].Other, `"stream_cut":"client"`)
+	}, 3*time.Second, 20*time.Millisecond, "client cut must be classified in the consume log")
+	logs := env.consumeLogs()
+	if len(logs) > 0 {
+		assert.NotContains(t, logs[len(logs)-1].Other, "truncated_response_multiplier",
+			"client disconnect is never discounted")
+	}
+}
+
 // TestPlaygroundSmokeFundingModes covers wallet and every subscription funding
 // mode on success and failure: shared pool, quota-scoped group pool and
 // request-count scoped plan.
@@ -972,6 +1042,30 @@ func TestPlaygroundSmokeUsesRelayGates(t *testing.T) {
 
 		status, _, _ = env.playground("smoke-ratio", false)
 		assert.Equal(t, http.StatusTooManyRequests, status, "playground must be rate limited like /v1")
+	})
+
+	t.Run("user insight middleware applies to playground", func(t *testing.T) {
+		env := newSmokeEnv(t)
+		setting := usage.GetUserInsightSetting()
+		setting.Enabled = true
+		setting.RecordInLog = true
+		setting.SampleEnabled = false
+
+		payload := map[string]any{
+			"model":  "smoke-ratio",
+			"group":  "default",
+			"stream": false,
+			"messages": []map[string]any{{
+				"role": "user",
+				"content": "Write a Python function to sort a list and explain the algorithm.",
+			}},
+		}
+		status, body, _ := env.post("/pg/chat/completions", env.sessionAuth, payload, nil)
+		require.Equal(t, http.StatusOK, status, body)
+		logs := env.consumeLogs()
+		require.NotEmpty(t, logs)
+		assert.Contains(t, logs[len(logs)-1].Other, `"insight"`,
+			"playground must run the same insight middleware as /v1")
 	})
 
 	t.Run("client ban applies to playground", func(t *testing.T) {
