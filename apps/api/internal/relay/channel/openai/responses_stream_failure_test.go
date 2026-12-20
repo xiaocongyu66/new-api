@@ -98,10 +98,9 @@ func TestOaiResponsesStreamHandlerMalformedEventBeforeOutput(t *testing.T) {
 
 	usage, apiErr := OaiResponsesStreamHandler(cc, info, resp)
 
-	require.Nil(t, apiErr)
-	require.NotNil(t, usage)
-	assert.Zero(t, usage.TotalTokens)
-	assert.True(t, info.SettledUpstreamFailure)
+	require.NotNil(t, apiErr, "a malformed event before anything was sent must fail and refund")
+	assert.Nil(t, usage)
+	assert.False(t, info.SettledUpstreamFailure)
 }
 
 func TestOaiResponsesStreamHandlerFailedAfterCompleteKeepsFullCharge(t *testing.T) {
