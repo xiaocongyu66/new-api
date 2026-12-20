@@ -444,19 +444,15 @@ func OpenaiHandler(c contract.Context, info *relaycommon.RelayInfo, resp *http.R
 		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
 	}
 
-	// A 2xx chat.completion body must carry at least one choice per the OpenAI
-	// spec. Unstable resellers disguise upstream failures as 200 + empty
-	// choices; mirror the Gemini empty-candidates check and surface both cases
-	// as retryable relay errors so the retry loop can pick a healthy route.
-	if len(simpleResponse.Choices) == 0 {
-		return nil, types.NewOpenAIError(fmt.Errorf("upstream returned 200 with empty choices"), types.ErrorCodeEmptyResponse, http.StatusInternalServerError)
-	}
+	// A 2xx chat.completion with empty choices / no deliverable content is
+	// settled by the empty-response policy (default 0.1x) rather than rejected
+	// as a relay error. PostTextConsumeQuota marks SettledUpstreamFailure, so
+	// Relay still records the attempt as a channel failure without retrying.
 	if info.RelayMode == relayconstant.RelayModeChatCompletions {
-		if openAIResponseStructurallyEmpty(simpleResponse) {
-			return nil, types.NewOpenAIError(fmt.Errorf("upstream returned 200 without content"), types.ErrorCodeEmptyResponse, http.StatusInternalServerError)
-		}
 		info.StreamContentObserved = true
-		info.StreamFinishReason = simpleResponse.Choices[0].FinishReason
+		if len(simpleResponse.Choices) > 0 {
+			info.StreamFinishReason = simpleResponse.Choices[0].FinishReason
+		}
 		for _, choice := range simpleResponse.Choices {
 			if strings.TrimSpace(choice.Message.StringContent()) != "" {
 				info.StreamSawTextContent = true
@@ -548,32 +544,4 @@ func OpenaiHandler(c contract.Context, info *relaycommon.RelayInfo, resp *http.R
 	egress.IOCopyBytesGracefully(c, resp, responseBody)
 
 	return &simpleResponse.Usage, nil
-}
-
-// openAIResponseStructurallyEmpty reports a 200 chat.completion that carries no
-// consumable content at all: every choice has empty text, no tool call, no
-// reasoning, and did not stop for length or content filtering. Such a response
-// is indistinguishable from a disguised upstream failure, so the relay retries
-// it instead of billing the user for nothing.
-func openAIResponseStructurallyEmpty(response dto.OpenAITextResponse) bool {
-	for _, choice := range response.Choices {
-		if strings.TrimSpace(choice.Message.StringContent()) != "" {
-			return false
-		}
-		if len(choice.Message.ParseToolCalls()) > 0 {
-			return false
-		}
-		if strings.TrimSpace(choice.Message.GetReasoningContent()) != "" {
-			return false
-		}
-		if choice.Message.Refusal != nil && strings.TrimSpace(*choice.Message.Refusal) != "" {
-			return false
-		}
-		if choice.FinishReason == constant.FinishReasonContentFilter ||
-			choice.FinishReason == constant.FinishReasonLength ||
-			choice.FinishReason == constant.FinishReasonFunctionCall {
-			return false
-		}
-	}
-	return true
 }

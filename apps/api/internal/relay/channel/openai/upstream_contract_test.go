@@ -277,12 +277,10 @@ func tail(value string, n int) string {
 	return value[len(value)-n:]
 }
 
-// TestNonStreamingChatRelayRejectsEmptyChoices asserts a 200 chat.completion
-// body with no choices is treated as a relay error instead of being forwarded.
-// Unstable resellers disguise upstream failures as 200 + empty choices; the
-// relay must fail closed so the retry loop can pick a healthy route and the
-// per-call empty-response waiver can settle the charge at zero.
-func TestNonStreamingChatRelayRejectsEmptyChoices(t *testing.T) {
+// TestNonStreamingChatRelaySettlesEmptyChoices pins that a 200 chat.completion
+// body with no choices is forwarded and settled as an empty response, so the
+// empty-response multiplier (default 0.1x) applies instead of rejecting it.
+func TestNonStreamingChatRelaySettlesEmptyChoices(t *testing.T) {
 	disableOutputSensitiveFilter(t)
 
 	upstreamServer, _ := startMockUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -298,17 +296,18 @@ func TestNonStreamingChatRelayRejectsEmptyChoices(t *testing.T) {
 
 	usage, relayErr := OpenaiHandler(clientCtx, newUpstreamRelayInfo("gpt-4"), upstreamResponse)
 
-	require.NotNil(t, relayErr, "200 with empty choices must be reported as a relay error")
-	assert.Nil(t, usage)
-	assert.Equal(t, types.ErrorCodeEmptyResponse, relayErr.GetErrorCode())
-	assert.Empty(t, recorder.Body.String(), "empty-choice responses must not be forwarded to the client")
+	require.Nil(t, relayErr, "200 with empty choices must settle as an empty response")
+	require.NotNil(t, usage)
+	assert.Equal(t, 14, usage.PromptTokens)
+	assert.Equal(t, 0, usage.CompletionTokens)
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), `"choices":[]`)
 }
 
-// TestNonStreamingChatRelayRejectsWhitespaceOnlyContent covers the next disguise
-// a broken reseller uses: a 200 body with one choice whose text is only
-// whitespace. Nothing is deliverable, so the relay must retry instead of
-// forwarding an empty bubble and charging for it.
-func TestNonStreamingChatRelayRejectsWhitespaceOnlyContent(t *testing.T) {
+// TestNonStreamingChatRelaySettlesWhitespaceOnlyContent pins that a 200 body
+// whose only choice has whitespace text also settles through the empty-response
+// multiplier rather than being rejected as an error.
+func TestNonStreamingChatRelaySettlesWhitespaceOnlyContent(t *testing.T) {
 	disableOutputSensitiveFilter(t)
 
 	upstreamServer, _ := startMockUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -324,10 +323,12 @@ func TestNonStreamingChatRelayRejectsWhitespaceOnlyContent(t *testing.T) {
 
 	usage, relayErr := OpenaiHandler(clientCtx, newUpstreamRelayInfo("gpt-4"), upstreamResponse)
 
-	require.NotNil(t, relayErr, "200 with whitespace-only content must be a relay error")
-	assert.Nil(t, usage)
-	assert.Equal(t, types.ErrorCodeEmptyResponse, relayErr.GetErrorCode())
-	assert.Empty(t, recorder.Body.String(), "whitespace-only responses must not be forwarded")
+	require.Nil(t, relayErr, "200 with whitespace-only content must settle as an empty response")
+	require.NotNil(t, usage)
+	assert.Equal(t, 14, usage.PromptTokens)
+	assert.Equal(t, 0, usage.CompletionTokens)
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), `"content":"  \n\t"`)
 }
 
 // TestNonStreamingCompletionsRelayAcceptsTextChoices guards the legacy

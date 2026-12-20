@@ -35,32 +35,38 @@ func geminiStreamResponse(body string) *http.Response {
 	}
 }
 
-func TestGeminiChatHandlerEmptyCandidatesReturnsError(t *testing.T) {
-	oldTimeout := constant.StreamingTimeout
-	constant.StreamingTimeout = 30
-	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
-
-	tests := []struct {
-		name     string
-		body     string
-		wantCode types.ErrorCode
-	}{
-		{name: "empty candidates", body: `{"candidates":[]}`, wantCode: types.ErrorCodeEmptyResponse},
-		{name: "blocked prompt", body: `{"candidates":[],"promptFeedback":{"blockReason":"SAFETY"}}`, wantCode: types.ErrorCodePromptBlocked},
+func TestGeminiChatHandlerEmptyCandidatesSettlesWithUsage(t *testing.T) {
+	cc, recorder := fiberadapter.NewSyntheticContext(httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil))
+	info := geminiFailureInfo()
+	info.RelayFormat = types.RelayFormatOpenAI
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader(`{"candidates":[],"usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":0,"totalTokenCount":100}}`)),
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cc, recorder := fiberadapter.NewSyntheticContext(httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil))
-			resp := &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(tt.body))}
 
-			usage, apiErr := GeminiChatHandler(cc, geminiFailureInfo(), resp)
+	usage, apiErr := GeminiChatHandler(cc, info, resp)
 
-			require.NotNil(t, apiErr, "an empty/blocked Gemini reply is a failed request")
-			assert.Nil(t, usage, "a failed request must not hand usage to billing")
-			assert.Equal(t, tt.wantCode, apiErr.GetErrorCode())
-			assert.Empty(t, recorder.Body.String(), "the relay owns the error response write")
-		})
+	require.Nil(t, apiErr, "an empty Gemini 200 reply settles through the empty-response multiplier")
+	require.NotNil(t, usage)
+	assert.Equal(t, 100, usage.PromptTokens)
+	assert.Equal(t, 0, usage.CompletionTokens)
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), `"choices":[]`)
+}
+
+func TestGeminiChatHandlerBlockedPromptReturnsError(t *testing.T) {
+	cc, recorder := fiberadapter.NewSyntheticContext(httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil))
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader(`{"candidates":[],"promptFeedback":{"blockReason":"SAFETY"}}`)),
 	}
+
+	usage, apiErr := GeminiChatHandler(cc, geminiFailureInfo(), resp)
+
+	require.NotNil(t, apiErr)
+	assert.Nil(t, usage)
+	assert.Equal(t, types.ErrorCodePromptBlocked, apiErr.GetErrorCode())
+	assert.Empty(t, recorder.Body.String())
 }
 
 func TestGeminiChatHandlerUpstreamErrorBodyReturnsError(t *testing.T) {
